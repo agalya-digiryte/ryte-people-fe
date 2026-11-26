@@ -1,0 +1,45 @@
+flowchart LR
+  subgraph MVP["PHASE 1 MVP — DEPLOYED"]
+    U["Employees, consultants, interns, HR and admins"]
+    WEB["React.js web app"]
+    GOOGLE["Google sign-in"]
+    COG["Amazon Cognito User Pool"]
+    API["API Gateway REST API<br/>Cognito authorizer"]
+    AUTH["Resolve Cognito subject<br/>Check active user, role and scope"]
+    subgraph LAMBDA["7 API Lambda functions — shared FastAPI / Mangum"]
+      PEOPLE["People + Settings"]
+      ATT["Attendance + Reports"]
+      LEAVE["Leave + Approvals"]
+      DOC["Documents"]
+    end
+    subgraph DDB["DynamoDB — 6 tables / 7 GSIs"]
+      PCORE["PeopleCore"]
+      ATABLE["Attendance"]
+      LTABLE["LeaveWorkflow"]
+      DTABLE["DocumentRecords"]
+      AUDIT["Audit"]
+      STATE["OperationalState"]
+    end
+    S3["Private S3 documents<br/>SSE-KMS and presigned URLs"]
+    OPS["IAM · KMS · CloudWatch · CloudTrail"]
+    U --> WEB
+    WEB --> API
+    GOOGLE --> COG --> WEB
+    API --> AUTH --> PEOPLE
+    AUTH --> ATT
+    AUTH --> LEAVE
+    AUTH --> DOC
+    PEOPLE --> PCORE
+    ATT --> ATABLE
+    LEAVE --> LTABLE
+    DOC --> DTABLE
+    DOC --> S3
+    PEOPLE --> AUDIT
+    ATT --> AUDIT
+    LEAVE --> AUDIT
+    DOC --> AUDIT
+    PEOPLE --> STATE
+    ATT --> STATE
+    LEAVE --> STATE
+    LAMBDA -. logs and metrics .-> OPS
+  end

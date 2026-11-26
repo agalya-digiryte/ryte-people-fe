@@ -1,0 +1,9 @@
+flowchart LR
+  PR["Azure DevOps pull request"] --> CHECKS["Lint, tests, dependency and SAM checks"]
+  CHECKS --> BUILD["SAM build / package"]
+  BUILD --> CONN["Existing AWS service connection<br/>already configured for this repo"]
+  CONN --> TASK["AWSShellScript@1<br/>connection credentials supplied to script"]
+  TASK --> DEPLOY["SAM / CloudFormation deploy"]
+  DEPLOY --> DEV["Dev"]
+  DEV --> STAGE["Staging approval"]
+  STAGE --> PROD["Production approval"]

@@ -1,0 +1,26 @@
+flowchart LR
+  subgraph OFF["PHASE 2 ONLY — NOT DEPLOYED; feature flags, UI routes and AWS resources OFF in MVP"]
+    subgraph ENGAGEMENT["Announcements, notifications and reminders"]
+      ADMIN["HR / Admin"] --> UI["React.js app"]
+      UI --> API["Existing API Gateway<br/>Phase 2 routes when released"]
+      API --> EAPI["Engagement API Lambda<br/>publish, inbox, read / acknowledge, reminder setup"]
+      EAPI --> ETABLE["New Engagement DynamoDB table<br/>announcements, inbox, acknowledgements, reminders<br/>1 proposed GSI for employee inbox by date"]
+      EAPI --> Q["SQS notification delivery queue"]
+      SCHEDULE["EventBridge Scheduler<br/>due reminder schedule"] --> Q
+      Q --> WORKER["NotificationWorker Lambda<br/>audience-scoped, idempotent fan-out"]
+      WORKER --> ETABLE
+      WORKER -. optional email .-> SES["Amazon SES<br/>only if email is approved"]
+      Q -. failed delivery .-> QDLQ["SQS delivery DLQ"]
+      SCHEDULE -. schedule delivery failure .-> SDLQ["Scheduler DLQ"]
+      UI -->|employee reads / acknowledges| API
+    end
+    subgraph AUTOATT["Automated attendance — deferred from MVP"]
+      TIME["Configured employee schedule / timezone"] --> ES["EventBridge Scheduler"]
+      ES --> JOB["AttendanceJob Lambda<br/>idempotent daily generation"]
+      JOB --> PCORE["Phase 1 PeopleCore<br/>read employee schedules"]
+      JOB --> ATTABLE["Phase 1 Attendance<br/>daily entries"]
+      JOB --> STATE["Phase 1 OperationalState<br/>idempotency marker"]
+      JOB --> AUDIT["Phase 1 Audit"]
+      ES -. failed schedule delivery .-> SDLQ
+    end
+  end

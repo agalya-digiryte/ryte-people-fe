@@ -20,48 +20,28 @@ type ReportView = "personal" | "scope" | "organization";
 type OrganizationReport = "attendance" | "movement" | "leave" | "approvals";
 type ExportEvent = { id: string; actor: string; report: string; format: string; exportedAt: string };
 
-const currentUser = "Alex Lee";
+const currentUser = "Current user";
 
-const attendanceRecords: AttendanceRecord[] = [
-  { id: "alex-19", employee: "Alex Lee", designation: "Employee", department: "Product & Design", country: "India", date: "2026-11-19", checkIn: "09:06", checkOut: "" },
-  { id: "alex-18", employee: "Alex Lee", designation: "Employee", department: "Product & Design", country: "India", date: "2026-11-18", checkIn: "09:03", checkOut: "17:25" },
-  { id: "alex-17", employee: "Alex Lee", designation: "Employee", department: "Product & Design", country: "India", date: "2026-11-17", checkIn: "09:00", checkOut: "16:45" },
-  { id: "alex-16", employee: "Alex Lee", designation: "Employee", department: "Product & Design", country: "India", date: "2026-11-16", checkIn: "09:02", checkOut: "17:44" },
-  { id: "jordan-19", employee: "Jordan Morgan", designation: "Manager", department: "Development and Operations Team", country: "India", date: "2026-11-19", checkIn: "08:55", checkOut: "17:45" },
-  { id: "maya-18", employee: "Maya Patel", designation: "Employee", department: "Development Team", country: "India", date: "2026-11-18", checkIn: "09:03", checkOut: "" },
-  { id: "sam-19", employee: "Sam Kim", designation: "Leadership Team", department: "Management Team", country: "India", date: "2026-11-19", checkIn: "09:10", checkOut: "18:20" },
-  { id: "erin-19", employee: "Erin Brooks", designation: "Employee", department: "Marketing Team", country: "United Kingdom", date: "2026-11-19", checkIn: "09:04", checkOut: "17:50" },
-];
+const attendanceRecords: AttendanceRecord[] = [];
 
 const departments = [...new Set(attendanceRecords.map(record => record.department))];
 
 const movementDataset: Dataset = {
   title: "Employee headcount and movement",
   columns: ["Country", "Employing entity", "Headcount", "Joiners", "Exits"],
-  rows: [
-    { dateValue: "2026-11-16", values: ["India", sharedLegalEntityName, "42", "2", "1"] },
-    { dateValue: "2026-11-16", values: ["United Kingdom", sharedLegalEntityName, "8", "1", "0"] },
-  ],
+  rows: [],
 };
 
 const leaveDataset: Dataset = {
   title: "Leave and holiday summary",
   columns: ["Team", "Country", "Approved days", "Pending requests", "Comp-off credits"],
-  rows: [
-    { dateValue: "2026-11-19", values: ["Product & Design", "India", "8", "2", "1"] },
-    { dateValue: "2026-11-18", values: ["Development and Operations Team", "India", "11", "1", "2"] },
-    { dateValue: "2026-11-18", values: ["Marketing Team", "United Kingdom", "4", "1", "0"] },
-  ],
+  rows: [],
 };
 
 const approvalsDataset: Dataset = {
   title: "Approval activity",
   columns: ["Request", "Employee", "Team", "Type", "Approval route", "Decision", "Status", "Country"],
-  rows: [
-    { dateValue: "2026-11-20", values: ["LV-240", "Alex Lee", "Product & Design", "Paid leave", "Priya Nair · Stage 1 of 2", "Awaiting decision", "Stage 1 · Pending", "India"] },
-    { dateValue: "2026-11-19", values: ["LV-238", "Maya Patel", "Development Team", "Paid leave", "Jordan Morgan · Stage 1 of 1", "Approved", "Complete", "India"] },
-    { dateValue: "2026-11-18", values: ["CO-105", "Jordan Morgan", "Development and Operations Team", "Comp-off validation", "Alex Lee · Validation", "Awaiting validation", "Open", "India"] },
-  ],
+  rows: [],
 };
 
 function workedMinutes(record: AttendanceRecord) {
@@ -105,7 +85,6 @@ function filterDataset(dataset: Dataset, startDate: string, endDate: string, cou
 }
 
 function describeDateRange(start: string, end: string) {
-  if (start === "2026-11-01" && end === "2026-11-30") return "November 2026";
   const formatter = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   return (start ? formatter.format(new Date(start + "T12:00:00Z")) : "Any date") + " – " + (end ? formatter.format(new Date(end + "T12:00:00Z")) : "Any date");
 }
@@ -113,8 +92,8 @@ function describeDateRange(start: string, end: string) {
 export function ReportsPage({ role }: { role: PreviewRole; onNavigate: (page: string) => void }) {
   const [view, setView] = useState<ReportView>("personal");
   const [organizationReport, setOrganizationReport] = useState<OrganizationReport>("attendance");
-  const [startDate, setStartDate] = useState("2026-11-01");
-  const [endDate, setEndDate] = useState("2026-11-30");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [country, setCountry] = useState("All countries");
   const [department, setDepartment] = useState("All teams");
   const [employee, setEmployee] = useState("All employees");
@@ -150,7 +129,7 @@ export function ReportsPage({ role }: { role: PreviewRole; onNavigate: (page: st
 
   const reportTitle = view === "personal" ? "Attendance report" : view === "scope" ? "Scoped attendance report" : dataset.title;
   const resetFilters = () => {
-    setStartDate("2026-11-01"); setEndDate("2026-11-30"); setCountry("All countries"); setDepartment("All teams");
+    setStartDate(""); setEndDate(""); setCountry("All countries"); setDepartment("All teams");
     setEmployee("All employees"); setApprover("All approvers"); setGenerated(false); setExportNotice("");
   };
   function generateReport() {
@@ -184,7 +163,7 @@ export function ReportsPage({ role }: { role: PreviewRole; onNavigate: (page: st
         <ReportFilters startDate={startDate} endDate={endDate} onStart={value => { setStartDate(value); setGenerated(false); }} onEnd={value => { setEndDate(value); setGenerated(false); }} />
         {(organizationReport === "attendance" || organizationReport === "approvals") && <div className="report-controls report-compact-filters">
           {organizationReport === "attendance" && <label className="report-filter"><span>Employee</span><select value={employee} onChange={event => { setEmployee(event.target.value); setGenerated(false); }}><option>All employees</option>{[...new Set(attendanceRecords.map(record => record.employee))].map(name => <option key={name}>{name}</option>)}</select></label>}
-          {organizationReport === "approvals" && <label className="report-filter"><span>Approver</span><select value={approver} onChange={event => { setApprover(event.target.value); setGenerated(false); }}><option>All approvers</option>{["Priya Nair", "Jordan Morgan", "Alex Lee"].map(name => <option key={name}>{name}</option>)}</select></label>}
+          {organizationReport === "approvals" && <label className="report-filter"><span>Approver</span><select value={approver} onChange={event => { setApprover(event.target.value); setGenerated(false); }}><option>All approvers</option></select></label>}
           <label className="report-filter"><span>Country</span><select value={country} onChange={event => { setCountry(event.target.value); setGenerated(false); }}><option>All countries</option><option>India</option><option>United Kingdom</option></select></label>
           {organizationReport === "attendance" && <label className="report-filter"><span>Department</span><select value={department} onChange={event => { setDepartment(event.target.value); setGenerated(false); }}><option>All teams</option>{departments.map(value => <option key={value}>{value}</option>)}</select></label>}
         </div>}

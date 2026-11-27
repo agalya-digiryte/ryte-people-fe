@@ -1,6 +1,6 @@
 
-import { Link } from "react-router-dom";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { fetchUserAttributes, signOut } from "aws-amplify/auth";
+import { useEffect, useState } from "react";
 import { Icon } from "./icon";
 import { Dashboard, roleLabels, type PreviewRole } from "@/features/dashboard/dashboard";
 import { MyProfile } from "@/features/profile/my-profile";
@@ -28,18 +28,7 @@ const sections = [
   { label: "Settings", icon: "settings" },
 ];
 
-const initialEmployeeSchedules: Record<string, EmployeeWorkSchedule> = Object.fromEntries(employeePickerNames.map(name => {
-  const isUk = ukEmployeePickerNames.includes(name);
-  const isPartTimeConsultant = name === "Kiran Das";
-  return [name, {
-    workingDays: isPartTimeConsultant ? ["Tuesday", "Wednesday", "Thursday"] : ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
-    startTime: isPartTimeConsultant ? "10:00" : "09:00",
-    endTime: isPartTimeConsultant ? "16:00" : isUk ? "17:30" : "18:00",
-    contractedHours: isPartTimeConsultant ? "18" : isUk ? "37.5" : "40",
-    timeZone: isUk ? "Europe/London" : "Asia/Kolkata",
-    gracePeriod: 10,
-  }];
-}));
+const initialEmployeeSchedules: Record<string, EmployeeWorkSchedule> = {};
 export function AppShell() {
   const [active, setActive] = useState("Overview");
   const [showAttendanceApprovals, setShowAttendanceApprovals] = useState(false);
@@ -55,19 +44,21 @@ export function AppShell() {
   const [ukEmployeeNames, setUkEmployeeNames] = useState<string[]>(ukEmployeePickerNames);
   const eligibleRightToWork = ukEmployeeNames;
   const [announcementPublishing, setAnnouncementPublishing] = useState(true);
-  const [profilePermissions, setProfilePermissions] = useState<Record<string, ProfileEditableField[]>>({ "Alex Lee": [...defaultProfileEditableFields] });
-  const [employeeAccessByName, setEmployeeAccessByName] = useState<Record<string, EmployeeAccessSettings>>({ "Alex Lee": { accountAccess: "Admin", designation: "Employee", accessPermissions: ["Employee", "Admin"], documentAccess: ["Admin"], editableProfileFields: [...defaultProfileEditableFields] } });
+  const [profilePermissions, setProfilePermissions] = useState<Record<string, ProfileEditableField[]>>({});
+  const [employeeAccessByName, setEmployeeAccessByName] = useState<Record<string, EmployeeAccessSettings>>({});
   const [employeeSchedulesByName, setEmployeeSchedulesByName] = useState<Record<string, EmployeeWorkSchedule>>(initialEmployeeSchedules);
   const [employeeDocumentsByName, setEmployeeDocumentsByName] = useState<Record<string, EmployeeDocumentRecord>>({});
-  const [profileDetailsByName, setProfileDetailsByName] = useState<Record<string, PersonalDetails>>({ "Alex Lee": initialProfileDetails });
+  const [profileDetailsByName, setProfileDetailsByName] = useState<Record<string, PersonalDetails>>({ "Current user": initialProfileDetails });
   const [profileChangeRequests, setProfileChangeRequests] = useState<ProfileChangeRequest[]>([]);
   const [profileUpdateNotices, setProfileUpdateNotices] = useState<ProfileUpdateNotice[]>([]);
   const [legalEntities, setLegalEntities] = useState<LegalEntity[]>(initialLegalEntities);
   const [employmentPolicies, setEmploymentPolicies] = useState<EmploymentPolicy[]>(initialEmploymentPolicies);
   const [workSchedules, setWorkSchedules] = useState<Record<"India" | "UK", CountryWorkSchedule>>(initialCountryWorkSchedules);
-  const role = useSyncExternalStore(subscribeToDemoRole, getDemoRole, () => "employee" as PreviewRole);
+  const [role, setRole] = useState<PreviewRole>("employee");
+  const [accountName, setAccountName] = useState("My account");
+  useEffect(() => { fetchUserAttributes().then(attributes => { setAccountName(attributes.name || attributes.email || "My account"); setRole(attributes.email?.toLowerCase() === "aagal7445@gmail.com" && attributes.email_verified === "true" ? "admin" : "employee"); }).catch(() => {}); }, []);
   const isAdmin = role === "admin" || role === "super-admin";
-  const alexSchedule = employeeSchedulesByName["Alex Lee"] ?? { workingDays: [], startTime: "", endTime: "", contractedHours: "", timeZone: "Asia/Kolkata" };
+  const alexSchedule = employeeSchedulesByName["Current user"] ?? { workingDays: [], startTime: "", endTime: "", contractedHours: "", timeZone: "Asia/Kolkata" };
   const priorDay = attendanceDate(-1, alexSchedule.timeZone || "Asia/Kolkata");
   const priorDayScheduled = alexSchedule.workingDays.includes(priorDay.weekday);
   const priorDayResolved = attendanceSession.priorDayResolvedDate === priorDay.value;
@@ -94,7 +85,7 @@ export function AppShell() {
     const request = profileChangeRequests.find(item => item.id === id && item.status === "Pending");
     if (!request) return;
     if (approve) setProfileDetailsByName(current => ({ ...current, [request.employeeName]: { ...(current[request.employeeName] ?? initialProfileDetails), ...request.changes } }));
-    setProfileChangeRequests(current => current.map(item => item.id === id ? { ...item, status: approve ? "Approved" : "Rejected", reviewedBy: "Alex Lee", reviewedAt } : item));
+    setProfileChangeRequests(current => current.map(item => item.id === id ? { ...item, status: approve ? "Approved" : "Rejected", reviewedBy: "Current user", reviewedAt } : item));
   }
 
   function updateEmployeeCountry(name: string, country: "India" | "UK" | "", previousName?: string) {
@@ -125,8 +116,8 @@ export function AppShell() {
     const id = `LV-${Date.now()}`;
     const ledgerEntryId = leaveType === "Paid leave" ? `LD-${id}` : undefined;
     const approvers = approverChain(approvalRule);
-    setLeaveRequests(current => [{ id, kind: "leave", employee: "Alex Lee", designation: "Employee", leaveType, startDate: date, endDate: date, days: 1, status: "Awaiting approval", reason, routeConfigured: true, approvers, stage: 0, assignedTo: approvers[0] ?? "", history: [], ledgerEntryId }, ...current]);
-    if (ledgerEntryId) setLeaveLedger(current => [...current, { id: ledgerEntryId, employee: "Alex Lee", balance: "annual", date, description: `Pending ${leaveType.toLowerCase()}`, amount: -1, status: "Pending" }]);
+    setLeaveRequests(current => [{ id, kind: "leave", employee: "Current user", designation: "Employee", leaveType, startDate: date, endDate: date, days: 1, status: "Awaiting approval", reason, routeConfigured: true, approvers, stage: 0, assignedTo: approvers[0] ?? "", history: [], ledgerEntryId }, ...current]);
+    if (ledgerEntryId) setLeaveLedger(current => [...current, { id: ledgerEntryId, employee: "Current user", balance: "annual", date, description: `Pending ${leaveType.toLowerCase()}`, amount: -1, status: "Pending" }]);
   }
 
   return <div className="workspace">
@@ -144,11 +135,11 @@ export function AppShell() {
       <header className="topbar">
         <button className="icon-button mobile-menu" aria-label="Open navigation" aria-expanded={drawer} onClick={() => setDrawer(true)}><Icon name="menu" /></button>
         <div className="breadcrumb"><span>Workspace</span><Icon name="chevron" /><strong>{active}</strong></div>
-        <div className="top-actions"><button className="icon-button notification-button" aria-label="View notifications" onClick={() => navigate("Notifications")}><Icon name="bell" /></button><div className="top-divider" /><div className="account-wrap"><button className="account-button" aria-expanded={menu} aria-controls="account-menu" onClick={() => setMenu(!menu)}><span className="avatar">AL</span><span className="account-copy"><strong>Alex Lee</strong><small>{roleLabels[role]}</small></span><Icon name="down" /></button>{menu && <div id="account-menu" className="account-menu"><button onClick={() => { setMenu(false); navigate("My Profile"); }}>My profile</button><Link to="/login" onClick={() => sessionStorage.removeItem("digiryte-demo-role")}>Sign out</Link></div>}</div></div>
+        <div className="top-actions"><button className="icon-button notification-button" aria-label="View notifications" onClick={() => navigate("Notifications")}><Icon name="bell" /></button><div className="top-divider" /><div className="account-wrap"><button className="account-button" aria-expanded={menu} aria-controls="account-menu" onClick={() => setMenu(!menu)}><span className="avatar">•</span><span className="account-copy"><strong>{accountName}</strong><small>{roleLabels[role]}</small></span><Icon name="down" /></button>{menu && <div id="account-menu" className="account-menu"><button onClick={() => { setMenu(false); navigate("My Profile"); }}>My profile</button><button type="button" onClick={async () => { try { await signOut(); window.location.assign("/login"); } catch { window.alert("Unable to sign out. Please try again."); } }}>Sign out</button></div>}</div></div>
       </header>
       <main id="main-content" className="page-content" tabIndex={-1}>
         <div hidden={active !== "Overview"}><Dashboard role={role} onNavigate={navigate} attendanceSession={attendanceSessionForUi} schedule={alexSchedule} onToggleAttendance={toggleAttendance} /></div>
-        <div hidden={active !== "My Profile"}><MyProfile details={profileDetailsByName["Alex Lee"] ?? initialProfileDetails} onDetailsChange={details => setProfileDetailsByName(current => ({ ...current, "Alex Lee": details }))} onNotifyHr={notice => setProfileUpdateNotices(current => [notice, ...current])} rightToWorkEligible={eligibleRightToWork.includes("Alex Lee")} employeeDocuments={employeeDocumentsByName["Alex Lee"]?.employeeDocuments ?? []} rightToWorkDocuments={employeeDocumentsByName["Alex Lee"]?.rightToWorkDocuments ?? []} documentRequests={employeeDocumentsByName["Alex Lee"]?.documentRequests ?? []} onEmployeeDocumentsChange={documents => setEmployeeDocumentsByName(current => ({ ...current, "Alex Lee": { employeeDocuments: documents, rightToWorkDocuments: current["Alex Lee"]?.rightToWorkDocuments ?? [], documentRequests: current["Alex Lee"]?.documentRequests ?? [] } }))} onRightToWorkDocumentsChange={documents => setEmployeeDocumentsByName(current => ({ ...current, "Alex Lee": { employeeDocuments: current["Alex Lee"]?.employeeDocuments ?? [], rightToWorkDocuments: documents, documentRequests: current["Alex Lee"]?.documentRequests ?? [] } }))} onDocumentRequestsChange={requests => setEmployeeDocumentsByName(current => ({ ...current, "Alex Lee": { employeeDocuments: current["Alex Lee"]?.employeeDocuments ?? [], rightToWorkDocuments: current["Alex Lee"]?.rightToWorkDocuments ?? [], documentRequests: requests } }))} /></div>
+        <div hidden={active !== "My Profile"}><MyProfile details={profileDetailsByName["Current user"] ?? initialProfileDetails} onDetailsChange={details => setProfileDetailsByName(current => ({ ...current, "Current user": details }))} onNotifyHr={notice => setProfileUpdateNotices(current => [notice, ...current])} rightToWorkEligible={eligibleRightToWork.includes("Current user")} employeeDocuments={employeeDocumentsByName["Current user"]?.employeeDocuments ?? []} rightToWorkDocuments={employeeDocumentsByName["Current user"]?.rightToWorkDocuments ?? []} documentRequests={employeeDocumentsByName["Current user"]?.documentRequests ?? []} onEmployeeDocumentsChange={documents => setEmployeeDocumentsByName(current => ({ ...current, "Current user": { employeeDocuments: documents, rightToWorkDocuments: current["Current user"]?.rightToWorkDocuments ?? [], documentRequests: current["Current user"]?.documentRequests ?? [] } }))} onRightToWorkDocumentsChange={documents => setEmployeeDocumentsByName(current => ({ ...current, "Current user": { employeeDocuments: current["Current user"]?.employeeDocuments ?? [], rightToWorkDocuments: documents, documentRequests: current["Current user"]?.documentRequests ?? [] } }))} onDocumentRequestsChange={requests => setEmployeeDocumentsByName(current => ({ ...current, "Current user": { employeeDocuments: current["Current user"]?.employeeDocuments ?? [], rightToWorkDocuments: current["Current user"]?.rightToWorkDocuments ?? [], documentRequests: requests } }))} /></div>
         <div hidden={active !== "People"}><PeopleDirectory role={role} eligibleRightToWork={eligibleRightToWork} rightToWorkReminderDays={rightToWorkReminderDays} legalEntities={legalEntities} policies={employmentPolicies} workSchedules={workSchedules} profilePermissions={profilePermissions} employeeAccessByName={employeeAccessByName} employeeDocumentsByName={employeeDocumentsByName} profileDetailsByName={profileDetailsByName} profileChangeRequests={profileChangeRequests} profileUpdateNotices={profileUpdateNotices} onAcknowledgeProfileUpdate={id => setProfileUpdateNotices(current => current.map(notice => notice.id === id ? { ...notice, acknowledged: true } : notice))} onReviewProfileChangeRequest={reviewProfileChangeRequest} onProfilePermissionsChange={(name, fields) => setProfilePermissions(current => ({ ...current, [name]: fields }))} onEmployeeAccessChange={(name, access) => setEmployeeAccessByName(current => ({ ...current, [name]: access }))} onProfileDetailsChange={(name, details) => setProfileDetailsByName(current => ({ ...current, [name]: details }))} onEmployeeScheduleChange={(name, schedule) => setEmployeeSchedulesByName(current => ({ ...current, [name]: schedule }))} onEmployeeCountryChange={updateEmployeeCountry} onEmployeeDocumentsByNameChange={(name, documents) => setEmployeeDocumentsByName(current => ({ ...current, [name]: documents }))} /></div>
         <div hidden={active !== "Attendance" && !(active === "Approvals" && showAttendanceApprovals)}><AttendancePage role={role} session={attendanceSessionForUi} schedules={employeeSchedulesByName} onTogglePunch={toggleAttendance} onResolvePriorDay={() => setAttendanceSession(current => ({ ...current, priorDayResolved: true, priorDayResolvedDate: priorDay.value }))} onCreateLeaveRequest={createAttendanceLeaveRequest} onNavigate={navigate} approvalOnly={active === "Approvals" && showAttendanceApprovals} onBackToApprovals={() => setShowAttendanceApprovals(false)} /></div>
         <div hidden={active !== "Leave & holidays" && active !== "Approvals" || active === "Approvals" && showAttendanceApprovals}><LeavePage view={active === "Approvals" ? "approvals" : "leave"} role={role} approvalRule={approvalRule} schedules={employeeSchedulesByName} leaveRequests={leaveRequests} setLeaveRequests={setLeaveRequests} ledger={leaveLedger} setLedger={setLeaveLedger} festiveLeaveCounts={festiveLeaveCounts} attendanceApprovalsOpen={showAttendanceApprovals} onAttendanceApprovalsChange={setShowAttendanceApprovals} /></div>
@@ -161,6 +152,4 @@ export function AppShell() {
   </div>;
 }
 
-function subscribeToDemoRole() { return () => {}; }
-function getDemoRole(): PreviewRole { return sessionStorage.getItem("digiryte-demo-role") === "admin" ? "admin" : "employee"; }
 

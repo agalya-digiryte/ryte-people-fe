@@ -58,11 +58,7 @@ type ApprovalTab = "leave" | "cancellations" | "comp-off" | "attendance";
 type MyLeaveFilter = "all" | "approved" | "pending" | "other";
 
 type WorkerLeaveProfile = { category: "Employee" | "Consultant"; workPattern: "Full-time" | "Part-time"; joinedOn: string; country: "India" | "United Kingdom" };
-const leaveProfiles: Record<string, WorkerLeaveProfile> = {
-  "Alex Lee": { category: "Employee", workPattern: "Full-time", joinedOn: "2024-02-12", country: "India" },
-  "Amara James": { category: "Consultant", workPattern: "Full-time", joinedOn: "2026-02-02", country: "United Kingdom" },
-  "Kiran Das": { category: "Consultant", workPattern: "Part-time", joinedOn: "2026-02-02", country: "United Kingdom" },
-};
+const leaveProfiles: Record<string, WorkerLeaveProfile> = {};
 function consultantLeaveLimit(joinedOn: string, year: number) {
   const joined = parseDate(joinedOn);
   const firstEligibleMonth = joined.getMonth() + 1;
@@ -70,70 +66,15 @@ function consultantLeaveLimit(joinedOn: string, year: number) {
   return Math.min(11, eligibleMonths);
 }
 
-const holidaySeeds: Record<number, Holiday[]> = {
-  2026: [
-    { id: "in-26-1", name: "Republic Day", date: "2026-01-26" },
-    { id: "in-26-2", name: "Holi", date: "2026-03-04" },
-    { id: "in-26-3", name: "Good Friday", date: "2026-04-03" },
-    { id: "in-26-4", name: "Buddha Purnima", date: "2026-05-01" },
-    { id: "in-26-5", name: "Id-ul-Zuha (Bakrid)", date: "2026-05-27" },
-    { id: "in-26-6", name: "Independence Day", date: "2026-08-15" },
-    { id: "in-26-7", name: "Mahatma Gandhi Jayanti", date: "2026-10-02" },
-    { id: "in-26-8", name: "Dussehra", date: "2026-10-20" },
-    { id: "in-26-9", name: "Diwali (Deepawali)", date: "2026-11-08" },
-    { id: "in-26-10", name: "Christmas Day", date: "2026-12-25" },
-  ],
-  2027: [
-    { id: "in-27-1", name: "Republic Day", date: "2027-01-26" },
-    { id: "in-27-2", name: "Holi", date: "2027-03-23" },
-    { id: "in-27-3", name: "Good Friday", date: "2027-03-26" },
-    { id: "in-27-4", name: "Ram Navami", date: "2027-04-15" },
-    { id: "in-27-5", name: "Buddha Purnima", date: "2027-05-20" },
-    { id: "in-27-6", name: "Independence Day", date: "2027-08-15" },
-    { id: "in-27-7", name: "Mahatma Gandhi Jayanti", date: "2027-10-02" },
-    { id: "in-27-8", name: "Dussehra", date: "2027-10-09" },
-    { id: "in-27-9", name: "Diwali (Deepawali)", date: "2027-10-29" },
-    { id: "in-27-10", name: "Guru Nanak's Birthday", date: "2027-11-14" },
-  ],
-};
+const holidaySeeds: Record<number, Holiday[]> = {};
 
-export const initialLeaveRequests: LeaveRequest[] = [
-  { id: "LV-240", kind: "leave", employee: "Alex Lee", designation: "Employee", leaveType: "Paid leave", startDate: "2026-12-02", endDate: "2026-12-03", days: 2, status: "Awaiting approval", reason: "Family visit", routeConfigured: true, approvers: ["Jordan Morgan", "Sam Kim"], stage: 0, assignedTo: "Jordan Morgan", history: [], ledgerEntryId: "LD-240" },
-  { id: "LV-239", kind: "leave", employee: "Alex Lee", designation: "Employee", leaveType: "Paid leave", startDate: "2026-12-16", endDate: "2026-12-16", days: 1, status: "Approved", reason: "Personal day", routeConfigured: true, approvers: ["Jordan Morgan", "Sam Kim"], stage: 2, assignedTo: "", history: [{ approver: "Jordan Morgan", decision: "Approver 1 approved", at: "12 Nov 2026 · 09:42" }, { approver: "Sam Kim", decision: "Approver 2 approved", at: "12 Nov 2026 · 10:14" }], ledgerEntryId: "LD-239" },
-  { id: "LV-218", kind: "leave", employee: "Alex Lee", designation: "Employee", leaveType: "Paid leave", startDate: "2026-10-19", endDate: "2026-10-22", days: 4, status: "Approved", reason: "Personal time", routeConfigured: true, approvers: ["Jordan Morgan", "Sam Kim"], stage: 2, assignedTo: "", history: [{ approver: "Jordan Morgan", decision: "Approver 1 approved", at: "02 Oct 2026 · 14:32" }, { approver: "Sam Kim", decision: "Approver 2 approved", at: "02 Oct 2026 · 15:06" }], ledgerEntryId: "LD-218" },
-  { id: "LV-180", kind: "leave", employee: "Alex Lee", designation: "Employee", leaveType: "Paid leave", startDate: "2026-10-12", endDate: "2026-10-12", days: 1, status: "Cancelled", reason: "Plans changed", routeConfigured: true, approvers: ["Jordan Morgan", "Sam Kim"], stage: 2, assignedTo: "", history: [{ approver: "Jordan Morgan", decision: "Approver 1 approved", at: "15 Sep 2026 · 09:02" }, { approver: "Sam Kim", decision: "Approver 2 approved", at: "15 Sep 2026 · 09:20" }, { approver: "Alex Lee", decision: "Cancellation approved", at: "18 Sep 2026 · 10:58" }], ledgerEntryId: "LD-180" },
-  { id: "LV-245", kind: "leave", employee: "Maya Patel", designation: "Employee", leaveType: "Paid leave", startDate: "2026-12-08", endDate: "2026-12-09", days: 2, status: "Awaiting approval", reason: "Family commitments", routeConfigured: true, approvers: ["Jordan Morgan", "Sam Kim"], stage: 0, assignedTo: "Jordan Morgan", history: [], ledgerEntryId: "LD-245" },
-  { id: "LV-242", kind: "leave", employee: "Jordan Morgan", designation: "Manager", leaveType: "Festive leave", startDate: "2026-11-23", endDate: "2026-11-23", days: 1, status: "Approved", reason: "Family celebration", routeConfigured: true, approvers: ["Sam Kim", "Daniel Carter"], stage: 2, assignedTo: "", history: [{ approver: "Sam Kim", decision: "Approver 1 approved", at: "19 Nov 2026 · 10:14" }, { approver: "Daniel Carter", decision: "Approver 2 approved", at: "19 Nov 2026 · 10:45" }] },
-  { id: "LV-233", kind: "leave", employee: "Sam Kim", designation: "Leadership Team", leaveType: "Paid leave", startDate: "2026-11-20", endDate: "2026-11-20", days: 1, status: "Approved", reason: "Personal day", routeConfigured: true, approvers: ["Jordan Morgan", "Oliver Reed"], stage: 2, assignedTo: "", history: [{ approver: "Jordan Morgan", decision: "Approver 1 approved", at: "18 Nov 2026 · 14:08" }, { approver: "Oliver Reed", decision: "Approver 2 approved", at: "18 Nov 2026 · 14:40" }], ledgerEntryId: "LD-233" },
-  { id: "CAN-117", kind: "cancellation", employee: "Sam Kim", designation: "Leadership Team", leaveType: "Paid leave cancellation", startDate: "2026-11-20", endDate: "2026-11-20", days: 1, status: "Awaiting approval", reason: "Travel dates changed.", routeConfigured: false, approvers: [], stage: 0, assignedTo: "Alex Lee", history: [], originalRequestId: "LV-233" },
-];
+export const initialLeaveRequests: LeaveRequest[] = [];
 
-const initialCompRequests: CompRequest[] = [
-  { id: "CO-318", kind: "prebooking", employee: "Alex Lee", status: "Pre-approved", plannedDate: "2026-11-18", plannedHours: 3, notes: "Release deployment support", history: [{ approver: "Alex Lee", decision: "Admin pre-approved", at: "16 Nov 2026 · 13:10" }] },
-  { id: "CO-320", kind: "prebooking", employee: "Maya Patel", status: "Awaiting approval", plannedDate: "2026-11-21", plannedHours: 4, notes: "Month-end release support", history: [] },
-  { id: "CO-321", kind: "report", employee: "Jordan Morgan", status: "Pending validation", plannedDate: "2026-11-12", actualDate: "2026-11-12", actualHours: 5.5, notes: "Release validation completed after hours", history: [] },
-];
+const initialCompRequests: CompRequest[] = [];
 
-export const initialLedger: LedgerEntry[] = [
-  { id: "LD-01", employee: "Alex Lee", balance: "annual", date: "2026-01-01", description: "Paid leave entitlement", amount: 15, status: "Posted" },
-  { id: "LD-02", employee: "Alex Lee", balance: "annual", date: "2026-10-22", description: "Paid leave taken", amount: -4, status: "Posted" },
-  { id: "LD-03", employee: "Alex Lee", balance: "annual", date: "2026-10-12", description: "Cancelled leave", amount: -1, status: "Reversed" },
-  { id: "LD-04", employee: "Alex Lee", balance: "annual", date: "2026-10-13", description: "Cancellation reversal", amount: 1, status: "Posted" },
-  { id: "LD-05", employee: "Alex Lee", balance: "annual", date: "2026-12-16", description: "Scheduled paid leave", amount: -1, status: "Posted" },
-  { id: "LD-240", employee: "Alex Lee", balance: "annual", date: "2026-11-12", description: "Pending paid leave", amount: -2, status: "Pending" },
-  { id: "LD-06", employee: "Alex Lee", balance: "comp-off", date: "2026-10-30", description: "Validated comp-off credit", amount: 1, status: "Posted" },
-  { id: "LD-07", employee: "Maya Patel", balance: "annual", date: "2026-01-01", description: "Paid leave entitlement", amount: 15, status: "Posted" },
-  { id: "LD-245", employee: "Maya Patel", balance: "annual", date: "2026-11-16", description: "Pending paid leave", amount: -2, status: "Pending" },
-  { id: "LD-08", employee: "Jordan Morgan", balance: "annual", date: "2026-01-01", description: "Paid leave entitlement", amount: 15, status: "Posted" },
-  { id: "LD-09", employee: "Sam Kim", balance: "annual", date: "2026-01-01", description: "Paid leave entitlement", amount: 15, status: "Posted" },
-  { id: "LD-233", employee: "Sam Kim", balance: "annual", date: "2026-11-20", description: "Scheduled paid leave", amount: -1, status: "Posted" },
-];
+export const initialLedger: LedgerEntry[] = [];
 
-const awayToday = [
-  { employee: "Jordan Morgan", designation: "Manager" as const, department: "Development and Operations Team", type: "Paid leave", initials: "JM" },
-  { employee: "Maya Patel", designation: "Employee" as const, department: "Development Team", type: "Festive leave", initials: "MP" },
-  { employee: "Sam Kim", designation: "Leadership Team" as const, department: "Management Team", type: "Paid leave", initials: "SK" },
-];
+const awayToday = [] as { employee: string; designation: "Employee" | "Manager" | "Leadership Team"; department: string; type: string; initials: string }[];
 
 function parseDate(value: string) {
   const [year, month, day] = value.split("-").map(Number);
@@ -187,8 +128,8 @@ function timestamp() {
 }
 
 export function LeavePage({ view, role, approvalRule, schedules, leaveRequests, setLeaveRequests, ledger, setLedger, festiveLeaveCounts, attendanceApprovalsOpen = false, onAttendanceApprovalsChange }: { view: "leave" | "approvals"; role: PreviewRole; approvalRule: ApprovalRule; schedules: Record<string, EmployeeWorkSchedule>; leaveRequests: LeaveRequest[]; setLeaveRequests: Dispatch<SetStateAction<LeaveRequest[]>>; ledger: LedgerEntry[]; setLedger: Dispatch<SetStateAction<LedgerEntry[]>>; festiveLeaveCounts: { india: number; uk: number }; attendanceApprovalsOpen?: boolean; onAttendanceApprovalsChange?: (open: boolean) => void }) {
-  const currentUser = role === "manager" ? "Jordan Morgan" : role === "leadership" ? "Sam Kim" : "Alex Lee";
-  const currentWorker = leaveProfiles[currentUser] ?? { category: "Employee" as const, workPattern: "Full-time" as const, joinedOn: "2024-02-12", country: "India" as const };
+  const currentUser = "Current user";
+  const currentWorker = leaveProfiles[currentUser] ?? { category: "Employee" as const, workPattern: "Full-time" as const, joinedOn: "", country: "India" as const };
   const [activeTab, setActiveTab] = useState<LeaveTab>("my-leave");
   const [applyFormOpen, setApplyFormOpen] = useState(false);
   const [activeApprovalTab, setActiveApprovalTab] = useState<ApprovalTab>("leave");
@@ -196,7 +137,7 @@ export function LeavePage({ view, role, approvalRule, schedules, leaveRequests, 
   const [approvalHistoryOpen, setApprovalHistoryOpen] = useState(false);
   const [approvalHistoryDate, setApprovalHistoryDate] = useState("");
   const [myLeaveFilter, setMyLeaveFilter] = useState<MyLeaveFilter>("all");
-  const [today, setToday] = useState("2026-11-20");
+  const [today, setToday] = useState(() => isoDate(new Date()));
   const [compRequests, setCompRequests] = useState(initialCompRequests);
   const [holidaysByYear, setHolidaysByYear] = useState<Record<number, Holiday[]>>(holidaySeeds);
   const [holidayYear, setHolidayYear] = useState(2026);
@@ -331,7 +272,7 @@ export function LeavePage({ view, role, approvalRule, schedules, leaveRequests, 
 
   function requestCancellation(request: LeaveRequest) {
     if (leaveRequests.some(item => item.kind === "cancellation" && item.originalRequestId === request.id && item.status === "Awaiting approval")) return;
-    setLeaveRequests(current => [{ id: `CAN-${Date.now()}`, kind: "cancellation", employee: request.employee, designation: request.designation, leaveType: `${request.leaveType} cancellation`, startDate: request.startDate, endDate: request.endDate, days: request.days, status: "Awaiting approval", reason: "Cancellation requested by the employee.", routeConfigured: false, approvers: [], stage: 0, assignedTo: "Alex Lee", history: [], originalRequestId: request.id }, ...current]);
+    setLeaveRequests(current => [{ id: `CAN-${Date.now()}`, kind: "cancellation", employee: request.employee, designation: request.designation, leaveType: `${request.leaveType} cancellation`, startDate: request.startDate, endDate: request.endDate, days: request.days, status: "Awaiting approval", reason: "Cancellation requested by the employee.", routeConfigured: false, approvers: [], stage: 0, assignedTo: "Current user", history: [], originalRequestId: request.id }, ...current]);
     setNotice(`Cancellation requested for ${formatRange(request.startDate, request.endDate)}. Admin will review it directly.`);
   }
 
@@ -477,7 +418,7 @@ export function LeavePage({ view, role, approvalRule, schedules, leaveRequests, 
     {view === "leave" && <>
     {activeTab === "my-leave" && <>
       <section className="leave-balance-strip" aria-label="My leave balances">
-        {isConsultant ? <><div className="leave-balance-primary"><span>Consultant leave available</span><strong>{Math.max(0, consultantAnnualLimit - consultantLeavesUsed)}</strong><small>of {consultantAnnualLimit} eligible days this year</small></div><div><span>Leave used</span><strong>{formatDays(consultantLeavesUsed)}</strong></div><div><span>Monthly limit</span><strong>1 day</strong></div><div><span>Work pattern</span><strong>{currentWorker.workPattern}</strong></div></> : <><div className="leave-balance-primary"><span>Paid leave available</span><strong>{formatDays(Math.max(0, annualBalance))}</strong><small>of 15 days this year</small></div><div><span>Used</span><strong>{formatDays(annualUsed)}</strong></div><div><span>Pending</span><strong>{formatDays(pendingLeaveDays)}</strong></div><div><span>Scheduled</span><strong>{formatDays(scheduledAnnualDays)}</strong></div><div><span>Comp-off available</span><strong>{formatDays(Math.max(0, compBalance))}</strong></div></>}
+        {isConsultant ? <><div className="leave-balance-primary"><span>Consultant leave available</span><strong>{Math.max(0, consultantAnnualLimit - consultantLeavesUsed)}</strong><small>of {consultantAnnualLimit} eligible days this year</small></div><div><span>Leave used</span><strong>{formatDays(consultantLeavesUsed)}</strong></div><div><span>Monthly limit</span><strong>1 day</strong></div><div><span>Work pattern</span><strong>{currentWorker.workPattern}</strong></div></> : <><div className="leave-balance-primary"><span>Paid leave available</span><strong>{formatDays(Math.max(0, annualBalance))}</strong><small>of assigned entitlement</small></div><div><span>Used</span><strong>{formatDays(annualUsed)}</strong></div><div><span>Pending</span><strong>{formatDays(pendingLeaveDays)}</strong></div><div><span>Scheduled</span><strong>{formatDays(scheduledAnnualDays)}</strong></div><div><span>Comp-off available</span><strong>{formatDays(Math.max(0, compBalance))}</strong></div></>}
       </section>
 
       {applyFormOpen && <Modal id="leave-request-dialog" labelledBy="leave-request-title" className="app-modal-wide" onClose={() => setApplyFormOpen(false)}><div className="leave-main-grid" id="leave-request-panel">

@@ -24,11 +24,7 @@ const initialReminders: Reminder[] = [
   { id: "announcement", name: "Announcement follow-up", days: 2, recurrence: "Once", enabled: false },
   { id: "expiry", name: "Document expiry", days: 30, recurrence: "Weekly", enabled: true },
 ];
-const initialHistory: HistoryItem[] = [
-  { id: "h1", field: "Paid leave entitlement", before: "24 days", after: "25 days", actor: "Alex Lee", date: "19 Nov 2026 · 10:42", reason: "2026 policy review" },
-  { id: "h2", field: "Maya Patel · Team", before: "Product & Design", after: "Development Team", actor: "Alex Lee", date: "17 Nov 2026 · 15:18", reason: "Team reorganisation" },
-  { id: "h3", field: "Employee profile · Work phone", before: "Employee cannot edit", after: "Employee can edit", actor: "Alex Lee", date: "12 Nov 2026 · 09:06", reason: "Enable profile self-service" },
-];
+const initialHistory: HistoryItem[] = [];
 
 const initialConfig = {
   attendanceGeneration: false,
@@ -60,10 +56,7 @@ export function SettingsPage({ role, personalOnly = false, approvalRule, onAppro
   const [announcementRecipients, setAnnouncementRecipients] = useState(["Employees", "Managers", "Leadership Team", "Admins"]);
   const [savedMessage, setSavedMessage] = useState("");
   const [reminders, setReminders] = useState(initialReminders);
-  const [holidays, setHolidays] = useState([
-    { id: "holiday-in", country: "India", date: "2026-12-25", name: "Christmas Day", category: "Public holiday" },
-    { id: "holiday-uk", country: "United Kingdom", date: "2026-12-25", name: "Christmas Day", category: "Public holiday" },
-  ]);
+  const [holidays, setHolidays] = useState<{ id: string; country: string; date: string; name: string; category: string }[]>([]);
   const [holidayDraft, setHolidayDraft] = useState({ country: "India", date: "", name: "", category: "Public holiday" });
   const [history] = useState(initialHistory);
   const [historySearch, setHistorySearch] = useState("");

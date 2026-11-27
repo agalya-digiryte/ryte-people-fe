@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import Link from "next/link";
 
 export function AuthLayout({ children }: { children: React.ReactNode }) {
   return <main className="login-page">
@@ -11,5 +11,5 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
 }
 
 export function BackToSignIn() {
-  return <Link to="/login" className="back-link">← Back to sign in</Link>;
+  return <Link href="/login" className="back-link">← Back to sign in</Link>;
 }

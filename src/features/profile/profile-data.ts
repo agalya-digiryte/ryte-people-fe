@@ -37,19 +37,19 @@ export type ProfileUpdateNotice = {
 
 export const initialProfileDetails: PersonalDetails = {
   dateOfBirth: "",
-  phone: "+91 98765 43210",
-  personalEmail: "alex.personal@example.com",
-  residentialAddress: "Chennai, Tamil Nadu, India",
-  residenceCountry: "India",
-  residenceRegion: "Tamil Nadu",
+  phone: "",
+  personalEmail: "",
+  residentialAddress: "",
+  residenceCountry: "",
+  residenceRegion: "",
   postalCode: "",
-  emergencyContactName: "Jordan Lee",
-  emergencyContactRelationship: "Spouse",
-  emergencyContactPhone: "+91 98765 40000",
+  emergencyContactName: "",
+  emergencyContactRelationship: "",
+  emergencyContactPhone: "",
   profilePhoto: "",
-  extension: "204",
-  seating: "Chennai office · 2nd floor",
-  bio: "I enjoy working with people to turn good ideas into thoughtful experiences.",
+  extension: "",
+  seating: "",
+  bio: "",
 };
 
 export const sensitiveProfileFields = ["phone", "personalEmail", "residentialAddress", "emergencyContactName", "emergencyContactRelationship", "emergencyContactPhone"] as const;

@@ -120,9 +120,9 @@ export function EmployeeDocumentUpload({
     onChange(documents.map(item => item.id === document.id ? {
       ...item,
       status,
-      reviewedBy: "Alex Lee",
+      reviewedBy: "Current user",
       reviewedAt,
-      history: [...(item.history ?? []), { status, actor: "Alex Lee", date: reviewedAt }],
+      history: [...(item.history ?? []), { status, actor: "Current user", date: reviewedAt }],
     } : item));
   }
 
@@ -133,7 +133,7 @@ export function EmployeeDocumentUpload({
       ...item,
       ...changes,
       status: item.status === "Verified" ? "Pending review" : item.status,
-      history: [...(item.history ?? []), { status: summary, actor: "Alex Lee", date: updatedAt }],
+      history: [...(item.history ?? []), { status: summary, actor: "Current user", date: updatedAt }],
     } : item));
     setError("");
   }
@@ -144,9 +144,9 @@ export function EmployeeDocumentUpload({
     onChange(documents.map(item => item.id === document.id ? {
       ...item,
       status: "Deleted",
-      reviewedBy: "Alex Lee",
+      reviewedBy: "Current user",
       reviewedAt: today,
-      history: [...(item.history ?? []), { status: "Deleted after retention schedule", actor: "Alex Lee", date: today }],
+      history: [...(item.history ?? []), { status: "Deleted after retention schedule", actor: "Current user", date: today }],
     } : item));
   }
 

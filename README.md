@@ -1,13 +1,13 @@
 # Ryte People frontend
 
-React single-page application organized by feature:
+Next.js application organized by feature:
 
-- `src/App.tsx`: browser routes.
+- `src/app`: routes and the application layout.
 - `src/features`: feature-specific views and behavior.
 - `src/components`: reusable UI.
-- `src/main.tsx`: React entry point and global styles.
+- `src/styles.css`: global styles.
 
-Vite provides the development server and production build. React Router preserves the routes for sign-in, password recovery, verification, and the design system.
+Next.js App Router provides routes for the workspace, sign-in, password recovery, verification, and the design system. Cognito is configured in the client using `NEXT_PUBLIC_COGNITO_USER_POOL_ID` and `NEXT_PUBLIC_COGNITO_CLIENT_ID`; see `.env.example`.
 
 Requires Node.js 20.19+ or 22.12+.
 
@@ -16,4 +16,4 @@ npm install
 npm run dev
 ```
 
-Run `npm run typecheck` and `npm run build` to validate. Use `npm run preview` to serve the production build locally.
+Run `npm run typecheck` and `npm run build` to validate. Use `npm start` to serve the production build locally.

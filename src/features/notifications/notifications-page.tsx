@@ -33,64 +33,16 @@ type Announcement = {
   replies: AnnouncementReply[];
 };
 
-const currentUser = "Alex Lee";
-const adminNotifications: NotificationItem[] = [
-  { id: "admin-leave", title: "Leave requests need your review", detail: "Four leave and comp-off requests are assigned to you.", time: "12 minutes ago", category: "Leave", unread: true, needsAction: true, actionLabel: "Review requests", destination: "Leave & holidays" },
-  { id: "admin-attendance", title: "Attendance corrections are waiting", detail: "Two requests need an Admin decision before employees can check in.", time: "Today · 9:18 am", category: "Attendance", unread: true, needsAction: true, actionLabel: "Review attendance", destination: "Attendance" },
-  { id: "admin-profile", title: "An employee profile is incomplete", detail: "Maya Patel has two permitted profile details to complete. Her reminder will continue until then.", time: "Today · 8:40 am", category: "Profile", unread: false, needsAction: true, actionLabel: "Review employee", destination: "People" },
-  { id: "admin-profile-change", title: "An employee profile change needs review", detail: "A non-sensitive self-service profile change is waiting for HR review.", time: "Yesterday · 4:12 pm", category: "Profile", unread: false, needsAction: true, actionLabel: "Review change", destination: "People" },
-  { id: "admin-rtw", title: "A Right to Work renewal is approaching", detail: "Eligible UK employees renew their Right to Work document every three months. Review the employee profiles due for renewal.", time: "Yesterday", category: "Right to Work", unread: false, needsAction: true, actionLabel: "Open People", destination: "People" },
-  { id: "admin-document", title: "A document expiry follow-up is due", detail: "A permitted employee record needs an expiry review.", time: "18 Nov 2026", category: "Documents", unread: false, needsAction: false, actionLabel: "Review People", destination: "People" },
-];
+const currentUser = "Current user";
+const adminNotifications: NotificationItem[] = [];
 
-const employeeNotifications: NotificationItem[] = [
-  { id: "employee-leave", title: "Your leave request was approved", detail: "Paid leave for 16 December has been approved.", time: "Yesterday · 3:24 pm", category: "Leave", unread: true, needsAction: false, actionLabel: "View leave", destination: "Leave & holidays" },
-  { id: "employee-profile", title: "Complete your profile details", detail: "Add your emergency contact to finish the permitted profile fields. A daily reminder will continue until complete.", time: "Today · 8:00 am", category: "Profile", unread: true, needsAction: true, actionLabel: "Complete profile", destination: "My Profile" },
-  { id: "employee-policy", title: "Employee handbook acknowledgement due", detail: "Review the updated handbook notice and record your acknowledgement.", time: "Today · 8:00 am", category: "Policy", unread: true, needsAction: true, actionLabel: "Acknowledge", acknowledgement: true },
-  { id: "employee-missed-punch", title: "Your check-in is still missing", detail: "Your scheduled check-in has been missing for one hour. Check in or request a correction if something went wrong.", time: "Today · 10:00 am", category: "Attendance", unread: false, needsAction: true, actionLabel: "Open attendance", destination: "Attendance" },
-  { id: "employee-attendance", title: "Resolve yesterday’s missed check-in", detail: "Request an attendance correction or apply leave before your next check-in.", time: "Today · 8:00 am", category: "Attendance", unread: false, needsAction: true, actionLabel: "Open attendance", destination: "Attendance" },
-  { id: "employee-document", title: "A personal record is approaching expiry", detail: "Review the expiry follow-up assigned to you in your profile.", time: "17 Nov 2026", category: "Documents", unread: false, needsAction: true, actionLabel: "Review profile", destination: "My Profile" },
-];
+const employeeNotifications: NotificationItem[] = [];
 
-const designatedNotifications: NotificationItem[] = [
-  { id: "team-away", title: "Jordan Morgan is away today", detail: "Jordan is outside the Leadership Team. Current-day absence alerts follow your role access.", time: "Today · 8:15 am", category: "Leave", unread: true, needsAction: false, actionLabel: "View team leave", destination: "Leave & holidays" },
-  { id: "team-leave-request", title: "A leave update is available", detail: "Maya Patel’s request changed. You can view the update within your team access.", time: "Yesterday · 4:30 pm", category: "Leave", unread: false, needsAction: false, actionLabel: "View team leave", destination: "Leave & holidays" },
-  { id: "designated-policy", title: "A policy acknowledgement is due", detail: "Review the assigned employee handbook notice and record your acknowledgement.", time: "Today · 8:00 am", category: "Policy", unread: true, needsAction: true, actionLabel: "Acknowledge", acknowledgement: true },
-];
+const designatedNotifications: NotificationItem[] = [];
 
-const initialAnnouncements: Announcement[] = [
-  {
-    id: "announcement-handbook",
-    title: "Updated employee handbook",
-    body: "The employee handbook now includes updated guidance for attendance corrections and leave requests. Please review this notice and acknowledge that you have read it.",
-    author: "People Team",
-    time: "Today · 9:00 am",
-    requiresAcknowledgement: true,
-    acknowledged: false,
-    read: false,
-    reacted: false,
-    replies: [{ author: "Maya Patel", text: "Thanks for sharing the update.", time: "Today · 9:36 am" }],
-  },
-  {
-    id: "announcement-welcome",
-    title: "Welcome Kiran to the team",
-    body: "Please join us in welcoming Kiran Das, who has joined the Consultants team. We’re glad to have you with us.",
-    author: "People Team",
-    time: "19 Nov 2026",
-    requiresAcknowledgement: false,
-    acknowledged: true,
-    read: true,
-    reacted: false,
-    replies: [],
-  },
-];
+const initialAnnouncements: Announcement[] = [];
 
-const recipientOptions = [
-  { name: "Alex Lee", role: "Admin" },
-  { name: "Jordan Morgan", role: "Manager role" },
-  { name: "Sam Kim", role: "Leadership Team" },
-  { name: "Priya Shah", role: "Employee" },
-];
+const recipientOptions: { name: string; role: string }[] = [];
 
 function getNotifications(role: PreviewRole): NotificationItem[] {
   if (role === "admin" || role === "super-admin") return adminNotifications;
@@ -108,7 +60,7 @@ function notificationIcon(category: NotificationCategory) {
 
 export function NotificationsPage({ role, onNavigate, announcementPublishing, leaveRequests }: { role: PreviewRole; onNavigate: (page: string) => void; announcementPublishing: boolean; leaveRequests: LeaveRequest[] }) {
   const baseItems = getNotifications(role);
-  const currentReviewer = role === "manager" ? "Jordan Morgan" : role === "leadership" ? "Sam Kim" : "Alex Lee";
+  const currentReviewer = "Current user";
   const leaveReviewNotifications: NotificationItem[] = leaveRequests.filter(request => request.kind === "leave" && request.status === "Awaiting approval" && request.approvers.includes(currentReviewer)).map(request => {
     const reviewerIndex = request.approvers.indexOf(currentReviewer);
     const isCurrentApprover = request.stage === reviewerIndex;
@@ -121,8 +73,8 @@ export function NotificationsPage({ role, onNavigate, announcementPublishing, le
   const [activeTab, setActiveTab] = useState<"inbox" | "announcements">("inbox");
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [announcements, setAnnouncements] = useState(initialAnnouncements);
-  const [recipientDraft, setRecipientDraft] = useState(["Alex Lee", "Jordan Morgan", "Sam Kim"]);
-  const [savedRecipients, setSavedRecipients] = useState(["Alex Lee", "Jordan Morgan", "Sam Kim"]);
+  const [recipientDraft, setRecipientDraft] = useState<string[]>([]);
+  const [savedRecipients, setSavedRecipients] = useState<string[]>([]);
   const [recipientNotice, setRecipientNotice] = useState("");
   const [recipientError, setRecipientError] = useState("");
   const [title, setTitle] = useState("");

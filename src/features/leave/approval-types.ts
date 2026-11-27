@@ -4,8 +4,8 @@ export type ApprovalRule = {
 };
 
 export const initialApprovalRule: ApprovalRule = {
-  first: "Jordan Morgan",
-  second: "Sam Kim",
+  first: "",
+  second: "",
 };
 
 export function approverChain(rule: ApprovalRule) {

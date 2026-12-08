@@ -1,194 +1,114 @@
-
-import { useState } from "react";
-import { Icon } from "@/components/icon";
+import { showToast } from "@/components/toast";
+import { useEffect, useRef, useState } from "react";
+import { DateInput } from "@/components/date-input";
 import type { PreviewRole } from "@/features/dashboard/dashboard";
-import { sharedLegalEntityName } from "@/features/people/employment-config";
+import { downloadReport, getReport, type ReportData, type ReportFilters, type ReportType } from "@/features/reports/reports-api";
+import { userApi } from "@/lib/user-api";
 
-type AttendanceRecord = {
-  id: string;
-  employee: string;
-  designation: "Employee" | "Manager" | "Leadership Team";
-  department: string;
-  country: string;
-  date: string;
-  checkIn: string;
-  checkOut: string;
-};
-type ReportRow = { dateValue: string; values: string[] };
-type Dataset = { title: string; columns: string[]; rows: ReportRow[] };
-type ReportView = "personal" | "scope" | "organization";
-type OrganizationReport = "attendance" | "movement" | "leave" | "approvals";
-type ExportEvent = { id: string; actor: string; report: string; format: string; exportedAt: string };
-
-const currentUser = "Current user";
-
-const attendanceRecords: AttendanceRecord[] = [];
-
-const departments = [...new Set(attendanceRecords.map(record => record.department))];
-
-const movementDataset: Dataset = {
-  title: "Employee headcount and movement",
-  columns: ["Country", "Employing entity", "Headcount", "Joiners", "Exits"],
-  rows: [],
-};
-
-const leaveDataset: Dataset = {
-  title: "Leave and holiday summary",
-  columns: ["Team", "Country", "Approved days", "Pending requests", "Comp-off credits"],
-  rows: [],
-};
-
-const approvalsDataset: Dataset = {
-  title: "Approval activity",
-  columns: ["Request", "Employee", "Team", "Type", "Approval route", "Decision", "Status", "Country"],
-  rows: [],
-};
-
-function workedMinutes(record: AttendanceRecord) {
-  if (!record.checkIn || !record.checkOut) return null;
-  const [inHour, inMinute] = record.checkIn.split(":").map(Number);
-  const [outHour, outMinute] = record.checkOut.split(":").map(Number);
-  const minutes = outHour * 60 + outMinute - (inHour * 60 + inMinute);
-  return minutes < 0 ? minutes + 1440 : minutes;
+const labels: Record<ReportType, string> = { attendance: "Attendance", employment: "Employment records", leave: "Leave balances", approvals: "Approvals" };
+type ReportEmployee = { user_id: string; employee_id?: string; legal_name?: string; email?: string; account_access?: string; designation?: string; team?: string; department?: string };
+function roleLabel(employee: ReportEmployee) {
+  if (employee.designation === "Manager" || employee.designation === "Leadership Team") return employee.designation;
+  return employee.account_access === "Admin" ? "Admin" : "Employee";
 }
-
-function statusFor(record: AttendanceRecord) {
-  const minutes = workedMinutes(record);
-  if (minutes === null) return "Missing punch";
-  return minutes < 480 ? "Half day" : "Present";
-}
-
-function durationFor(minutes: number | null) {
-  if (minutes === null) return "—";
-  return Math.floor(minutes / 60) + "h " + String(minutes % 60).padStart(2, "0") + "m";
-}
-
-function attendanceDataset(records: AttendanceRecord[]): Dataset {
-  return {
-    title: "Attendance history",
-    columns: ["Employee", "Team", "Country", "Date", "Check-in", "Check-out", "Hours", "Status"],
-    rows: records.map(record => ({
-      dateValue: record.date,
-      values: [record.employee, record.department, record.country, new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(record.date + "T12:00:00Z")), record.checkIn || "—", record.checkOut || "—", durationFor(workedMinutes(record)), statusFor(record)],
-    })),
-  };
-}
-
-function filterDataset(dataset: Dataset, startDate: string, endDate: string, country: string, department: string, search: string): ReportRow[] {
-  return dataset.rows.filter(row => {
-    const dateMatches = (!startDate || row.dateValue >= startDate) && (!endDate || row.dateValue <= endDate);
-    const countryMatches = country === "All countries" || row.values.some(value => value.toLowerCase().includes(country.toLowerCase()));
-    const departmentMatches = department === "All teams" || row.values.some(value => value.toLowerCase().includes(department.toLowerCase()));
-    const searchMatches = !search.trim() || row.values.join(" ").toLowerCase().includes(search.trim().toLowerCase());
-    return dateMatches && countryMatches && departmentMatches && searchMatches;
-  });
-}
-
-function describeDateRange(start: string, end: string) {
-  const formatter = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-  return (start ? formatter.format(new Date(start + "T12:00:00Z")) : "Any date") + " – " + (end ? formatter.format(new Date(end + "T12:00:00Z")) : "Any date");
-}
+function localDate(value: Date) { return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`; }
 
 export function ReportsPage({ role }: { role: PreviewRole; onNavigate: (page: string) => void }) {
-  const [view, setView] = useState<ReportView>("personal");
-  const [organizationReport, setOrganizationReport] = useState<OrganizationReport>("attendance");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [country, setCountry] = useState("All countries");
-  const [department, setDepartment] = useState("All teams");
-  const [employee, setEmployee] = useState("All employees");
-  const [approver, setApprover] = useState("All approvers");
-  const [generated, setGenerated] = useState(false);
-  const [exportNotice, setExportNotice] = useState("");
-
   const isAdmin = role === "admin" || role === "super-admin";
-  const hasScopedAttendance = role === "manager" || role === "leadership";
-  const tabs = [
-    { value: "personal" as const, label: "My reports" },
-    ...(hasScopedAttendance ? [{ value: "scope" as const, label: "Scoped attendance" }] : []),
-    ...(isAdmin ? [{ value: "organization" as const, label: "Organisation reports" }] : []),
-  ];
-  const scopedRecords = attendanceRecords.filter(record => view !== "scope" || role === "leadership" || record.designation !== "Leadership Team");
-  const selectedAttendance = scopedRecords.filter(record => {
-    const personal = view === "personal" ? record.employee === currentUser : true;
-    const dateMatch = (!startDate || record.date >= startDate) && (!endDate || record.date <= endDate);
-    const countryMatch = country === "All countries" || record.country === country;
-    const teamMatch = department === "All teams" || record.department === department;
-    const employeeMatch = employee === "All employees" || record.employee === employee;
-    return personal && dateMatch && countryMatch && teamMatch && employeeMatch;
-  });
-  const dataset: Dataset = view === "organization"
-    ? organizationReport === "attendance" ? attendanceDataset(attendanceRecords)
-      : organizationReport === "movement" ? movementDataset
-        : organizationReport === "leave" ? leaveDataset : approvalsDataset
-    : attendanceDataset(selectedAttendance);
-  let rows = filterDataset(dataset, startDate, endDate, view === "organization" ? country : "All countries", view === "organization" && organizationReport !== "movement" ? department : "All teams", "");
-  if (view === "organization" && organizationReport === "attendance" && employee !== "All employees") rows = rows.filter(row => row.values[0] === employee);
-  if (view === "organization" && organizationReport === "approvals" && approver !== "All approvers") rows = rows.filter(row => row.values[4].includes(approver));
-  if (view !== "organization") rows = dataset.rows;
-
-  const reportTitle = view === "personal" ? "Attendance report" : view === "scope" ? "Scoped attendance report" : dataset.title;
-  const resetFilters = () => {
-    setStartDate(""); setEndDate(""); setCountry("All countries"); setDepartment("All teams");
-    setEmployee("All employees"); setApprover("All approvers"); setGenerated(false); setExportNotice("");
-  };
-  function generateReport() {
-    setGenerated(true);
-    setExportNotice("");
+  const [scope, setScope] = useState<"me" | "organization">("me");
+  const [type, setType] = useState<ReportType>("attendance");
+  const [start, setStart] = useState(() => { const now = new Date(); return localDate(new Date(now.getFullYear(), now.getMonth(), 1)); });
+  const [end, setEnd] = useState(() => localDate(new Date()));
+  const [employeeFilter, setEmployeeFilter] = useState("");
+  const [designationFilter, setDesignationFilter] = useState("");
+  const [teamFilter, setTeamFilter] = useState("");
+  const [employees, setEmployees] = useState<ReportEmployee[]>([]);
+  const [employeesLoading, setEmployeesLoading] = useState(false);
+  const [employeesError, setEmployeesError] = useState("");
+  const [data, setData] = useState<ReportData | null>(null);
+  const [offset, setOffset] = useState(0);
+  const [exportFormat, setExportFormat] = useState<"pdf" | "xlsx">("pdf");
+  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<"report" | "export" | null>(null);
+  const [error, setError] = useState("");
+  const setNotice = showToast;
+  const generation = useRef(0);
+  const filters: ReportFilters = { start_date: start, end_date: end, scope,
+    ...(scope === "organization" && employeeFilter ? { employee: employeeFilter } : {}),
+    ...(scope === "organization" && designationFilter ? { designation: designationFilter } : {}),
+    ...(scope === "organization" && teamFilter ? { team: teamFilter } : {}) };
+  const designations = [...new Set(employees.map(roleLabel))].sort();
+  const teams = [...new Set(employees.map(employee => employee.team || employee.department || "").filter(Boolean))].sort();
+  const valid = Boolean(start && end && end >= start && Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`) <= 365 * 86400000);
+  function reset() { generation.current++; setData(null); setOffset(0); setError(""); setNotice(""); }
+  useEffect(() => {
+    if (!isAdmin || scope !== "organization") return;
+    let active = true;
+    async function loadEmployees() {
+      setEmployeesLoading(true); setEmployeesError("");
+      try {
+        const result: ReportEmployee[] = [];
+        let cursor: string | null = null;
+        do {
+          const page: { users: ReportEmployee[]; next_cursor: string | null } = await userApi(`/user/list-users?scope=directory${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+          result.push(...page.users); cursor = page.next_cursor;
+        } while (cursor);
+        if (active) setEmployees(result);
+      } catch (cause) {
+        if (active) setEmployeesError(cause instanceof Error ? cause.message : "Unable to load employees for filters.");
+      } finally {
+        if (active) setEmployeesLoading(false);
+      }
+    }
+    void loadEmployees();
+    return () => { active = false; };
+  }, [isAdmin, scope]);
+  async function generate(next = 0) {
+    if (!valid || busy) return;
+    const request = ++generation.current;
+    setBusy(true); setBusyAction("report"); setError(""); setNotice("");
+    try { const result = await getReport(type, filters, next); if (request === generation.current) { setData(result); setOffset(next); } }
+    catch (cause) { if (request === generation.current) { setData(null); setError(cause instanceof Error ? cause.message : "Unable to generate report."); } }
+    finally { setBusy(false); setBusyAction(null); }
   }
-  function exportReport() {
-    const csvCell = (value: string) => '"' + value.split('"').join('""') + '"';
-    const csv = [dataset.columns, ...rows.map(row => row.values)].map(row => row.map(csvCell).join(",")).join("\r\n");
-    const blob = new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "ryte-people-" + reportTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".csv";
-    document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setExportNotice("Your report export has started.");
+  async function generateAndExport() {
+    if (!valid || busy) return;
+    const request = ++generation.current;
+    setBusy(true); setBusyAction("export"); setError("");
+    try {
+      const [result] = await Promise.all([getReport(type, filters), downloadReport(type, filters, exportFormat)]);
+      if (request === generation.current) { setData(result); setOffset(0); }
+      setNotice("Your report has been generated and downloaded.");
+    }
+    catch (cause) { if (request === generation.current) setError(cause instanceof Error ? cause.message : "Unable to generate report."); }
+    finally { setBusy(false); setBusyAction(null); }
   }
-
-  const categoryItems: [OrganizationReport, string][] = [
-    ["attendance", "Attendance"], ["movement", "Employment movement"], ["leave", "Leave & holidays"], ["approvals", "Approvals"],
-  ];
   return <section className="reports-page reports-simple" aria-labelledby="reports-title">
-    <header className="page-heading reports-heading"><div><h1 id="reports-title">Reports<span className="title-period">.</span></h1><p>Generate an attendance or organisation report for a selected period.</p></div></header>
-    <div className="reports-view-tabs" role="group" aria-label="Report views">
-      {tabs.map(tab => <button key={tab.value} className={view === tab.value ? "selected" : ""} aria-pressed={view === tab.value} onClick={() => { setView(tab.value); resetFilters(); }}>{tab.label}</button>)}
+    <h1 id="reports-title" className="sr-only">Reports</h1>
+    <div className="reports-view-tabs" role="group" aria-label="Report access">
+      <button type="button" className={scope === "me" ? "selected" : ""} aria-pressed={scope === "me"} onClick={() => { setScope("me"); setType("attendance"); setEmployeeFilter(""); setDesignationFilter(""); setTeamFilter(""); reset(); }}>My reports</button>
+      {isAdmin && <button type="button" className={scope === "organization" ? "selected" : ""} aria-pressed={scope === "organization"} onClick={() => { setScope("organization"); setEmployeeFilter(""); setDesignationFilter(""); setTeamFilter(""); reset(); }}>Organisation reports</button>}
     </div>
-    {view === "organization" ? <div className="reports-workspace">
-      <nav className="report-category-nav" aria-label="Organisation report categories">{categoryItems.map(([value, label]) => <button key={value} className={organizationReport === value ? "selected" : ""} aria-current={organizationReport === value ? "page" : undefined} onClick={() => { setOrganizationReport(value); setDepartment("All teams"); setEmployee("All employees"); setApprover("All approvers"); setGenerated(false); setExportNotice(""); }}>{label}</button>)}</nav>
+    <div className="reports-workspace">
+      {scope === "organization" && <nav className="report-category-nav" aria-label="Report categories">{(Object.keys(labels) as ReportType[]).map(key => <button type="button" key={key} className={type === key ? "selected" : ""} aria-current={type === key ? "page" : undefined} onClick={() => { setType(key); reset(); }}>{labels[key]}</button>)}</nav>}
       <main className="report-content">
-        <header className="report-content-heading"><div><h2>{categoryItems.find(([value]) => value === organizationReport)?.[1]}</h2><p>Choose a time period and generate the report.</p></div></header>
-        <ReportFilters startDate={startDate} endDate={endDate} onStart={value => { setStartDate(value); setGenerated(false); }} onEnd={value => { setEndDate(value); setGenerated(false); }} />
-        {(organizationReport === "attendance" || organizationReport === "approvals") && <div className="report-controls report-compact-filters">
-          {organizationReport === "attendance" && <label className="report-filter"><span>Employee</span><select value={employee} onChange={event => { setEmployee(event.target.value); setGenerated(false); }}><option>All employees</option>{[...new Set(attendanceRecords.map(record => record.employee))].map(name => <option key={name}>{name}</option>)}</select></label>}
-          {organizationReport === "approvals" && <label className="report-filter"><span>Approver</span><select value={approver} onChange={event => { setApprover(event.target.value); setGenerated(false); }}><option>All approvers</option></select></label>}
-          <label className="report-filter"><span>Country</span><select value={country} onChange={event => { setCountry(event.target.value); setGenerated(false); }}><option>All countries</option><option>India</option><option>United Kingdom</option></select></label>
-          {organizationReport === "attendance" && <label className="report-filter"><span>Department</span><select value={department} onChange={event => { setDepartment(event.target.value); setGenerated(false); }}><option>All teams</option>{departments.map(value => <option key={value}>{value}</option>)}</select></label>}
-        </div>}
-        {organizationReport === "leave" && <div className="report-controls report-compact-filters"><label className="report-filter"><span>Country</span><select value={country} onChange={event => { setCountry(event.target.value); setGenerated(false); }}><option>All countries</option><option>India</option><option>United Kingdom</option></select></label><label className="report-filter"><span>Team</span><select value={department} onChange={event => { setDepartment(event.target.value); setGenerated(false); }}><option>All teams</option>{departments.map(value => <option key={value}>{value}</option>)}</select></label></div>}
-        <div className="report-generation-actions"><button className="button button-secondary" onClick={resetFilters}>Reset</button><button className="button button-primary" onClick={generateReport}>Generate report</button></div>
-        {generated && <><div className="report-export-actions"><span>{reportTitle} · {describeDateRange(startDate, endDate)}</span><button className="button button-primary" onClick={exportReport} disabled={!rows.length}>Export report</button></div>{exportNotice && <p className="report-export-notice" role="status">{exportNotice}</p>}{rows.length ? <section className="report-panel"><ReportTable dataset={dataset} rows={rows} /></section> : <div className="report-empty"><h3>No records for this period</h3><p>Change the date range or filters and generate the report again.</p></div>}</>}
+        <div className={`report-filter-bar ${scope === "organization" ? "is-organization" : "is-personal"}`}>
+          <label className="report-filter"><span>Date from</span><DateInput value={start} onChange={value => { setStart(value); reset(); }} required /></label>
+          <label className="report-filter"><span>Date to</span><DateInput value={end} min={start || undefined} onChange={value => { setEnd(value); reset(); }} required /></label>
+          {scope === "organization" && <>
+            <label className="report-filter"><span>Employee</span><select value={employeeFilter} disabled={employeesLoading} onChange={event => { setEmployeeFilter(event.target.value); reset(); }}><option value="">All employees</option>{employees.map(employee => <option key={employee.user_id} value={employee.user_id}>{employee.legal_name || employee.email || employee.employee_id}{employee.employee_id ? ` · ${employee.employee_id}` : ""}</option>)}</select></label>
+            <label className="report-filter"><span>Role</span><select value={designationFilter} onChange={event => { setDesignationFilter(event.target.value); reset(); }}><option value="">All roles</option>{designations.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+            <label className="report-filter"><span>Team / department</span><select value={teamFilter} onChange={event => { setTeamFilter(event.target.value); reset(); }}><option value="">All teams</option>{teams.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+          </>}
+          <label className="report-filter report-export-format"><span>Format</span><select value={exportFormat} onChange={event => setExportFormat(event.target.value as "pdf" | "xlsx")} aria-label="Export format"><option value="pdf">PDF</option><option value="xlsx">Excel</option></select></label>
+          <button type="button" className="button button-primary report-generate-button" disabled={!valid || busy || employeesLoading} onClick={() => void generateAndExport()}>{busyAction === "export" ? "Generating…" : "Generate"}</button>
+        </div>
+        {employeesError && scope === "organization" && <p className="form-error" role="alert">{employeesError}</p>}
+        {!valid && <p className="form-error" role="alert">Choose a valid date range of no more than 366 days.</p>}
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {!data && !error && <div className="report-empty"><h3>No report generated</h3><p>Choose a date range and generate the report.</p></div>}
+        {data && <><div className="report-export-actions"><span>{data.total} {data.total === 1 ? "record" : "records"} · {start} to {end}</span></div>{data.rows.length ? <section className="report-panel"><div className="report-table-wrap" tabIndex={0} aria-label={`${data.title} report`}><table><thead><tr>{data.columns.map(column => <th key={column}>{column}</th>)}</tr></thead><tbody>{data.rows.map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, index) => <td key={index}>{cell || "—"}</td>)}</tr>)}</tbody></table></div></section> : <div className="report-empty"><h3>No records for this period</h3><p>Choose another date range.</p></div>}{data.total > 100 && <div className="report-generation-actions"><button className="button button-secondary" type="button" disabled={busy || offset === 0} onClick={() => void generate(Math.max(0, offset - 100))}>Previous</button><span>{offset + 1}–{Math.min(offset + 100, data.total)} of {data.total}</span><button className="button button-secondary" type="button" disabled={busy || data.next_offset == null} onClick={() => void generate(data.next_offset ?? 0)}>Next</button></div>}</>}
       </main>
-    </div> : <main className="report-content report-personal-content">
-      <header className="report-content-heading"><div><h2>{view === "personal" ? "Attendance report" : "Scoped attendance report"}</h2><p>{view === "personal" ? "Generate your attendance report for a selected period." : "Generate attendance for the people within your reporting scope."}</p></div></header>
-      <ReportFilters startDate={startDate} endDate={endDate} onStart={value => { setStartDate(value); setGenerated(false); }} onEnd={value => { setEndDate(value); setGenerated(false); }} />
-      {view === "scope" && <div className="report-controls report-compact-filters"><label className="report-filter"><span>Employee</span><select value={employee} onChange={event => { setEmployee(event.target.value); setGenerated(false); }}><option>All employees</option>{[...new Set(scopedRecords.map(record => record.employee))].map(name => <option key={name}>{name}</option>)}</select></label></div>}
-      <div className="report-generation-actions"><button className="button button-secondary" onClick={resetFilters}>Reset</button><button className="button button-primary" onClick={generateReport}>Generate attendance report</button></div>
-      {generated && <><div className="report-export-actions"><span>{reportTitle} · {describeDateRange(startDate, endDate)}</span><button className="button button-primary" onClick={exportReport} disabled={!rows.length}>Export report</button></div>{exportNotice && <p className="report-export-notice" role="status">{exportNotice}</p>}{rows.length ? <section className="report-panel"><ReportTable dataset={dataset} rows={rows} /></section> : <div className="report-empty"><h3>No attendance records for this period</h3><p>Choose a different date range and generate the report again.</p></div>}</>}
-    </main>}
+    </div>
   </section>;
-}
-
-function ReportFilters({ startDate, endDate, onStart, onEnd }: { startDate: string; endDate: string; onStart: (value: string) => void; onEnd: (value: string) => void }) {
-  return <div className="report-controls report-date-controls" aria-label="Report period"><label className="report-filter"><span>From</span><input type="date" value={startDate} onChange={event => onStart(event.target.value)} /></label><label className="report-filter"><span>To</span><input type="date" value={endDate} onChange={event => onEnd(event.target.value)} /></label></div>;
-}
-function ReportTable({ dataset, rows }: { dataset: Dataset; rows: ReportRow[] }) {
-  return <div className="report-table-wrap" tabIndex={0} aria-label={dataset.title + " table"}>
-    <table>
-      <thead><tr>{dataset.columns.map(column => <th key={column}>{column}</th>)}</tr></thead>
-      <tbody>{rows.map((row, rowIndex) => <tr key={row.dateValue + "-" + rowIndex}>{row.values.map((value, cellIndex) => <td key={dataset.columns[cellIndex]}>{dataset.columns[cellIndex] === "Status" ? <span className={"report-status report-status-" + value.toLowerCase().replaceAll(" ", "-")}>{value}</span> : value}</td>)}</tr>)}</tbody>
-    </table>
-  </div>;
 }

@@ -42,7 +42,7 @@ export const initialEmploymentPolicies: EmploymentPolicy[] = [
 ];
 
 export const countryWorkSchedules: Record<EmploymentCountry, EmployeeWorkSchedule> = {
-  India: { workingDays: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], startTime: "09:00", endTime: "18:00", contractedHours: "40", timeZone: "Asia/Kolkata" },
+  India: { workingDays: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], startTime: "09:30", endTime: "18:30", contractedHours: "40", timeZone: "Asia/Kolkata" },
   UK: { workingDays: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], startTime: "09:00", endTime: "17:30", contractedHours: "37.5", timeZone: "Europe/London" },
 };
 

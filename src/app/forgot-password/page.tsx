@@ -1,4 +1,2 @@
-"use client";
-import "@/features/auth/config";
-import { RecoveryRequest } from "@/features/auth/recovery";
-export default function ForgotPasswordPage() { return <RecoveryRequest />; }
+import { redirect } from "next/navigation";
+export default function ForgotPasswordPage() { redirect("/login"); }

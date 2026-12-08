@@ -1,0 +1,321 @@
+.summary {
+  margin: 28px 0 34px;
+}
+
+.summaryHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 6px;
+}
+
+.summaryHeader h2 {
+  margin: 0;
+  color: #17172a;
+  font-size: 21px;
+  letter-spacing: -0.025em;
+}
+
+.summaryHeader p,
+.weekCaption {
+  margin: 6px 0 0;
+  color: #625f68;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.weekCaption {
+  margin: 0 0 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.weekControls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.weekControls button {
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid #e7e7df;
+  border-radius: 8px;
+  background: #fff;
+  color: #171722;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.weekControls button:hover:not(:disabled) {
+  border-color: #d9b88a;
+  background: #fff8ef;
+}
+
+.weekControls button:focus-visible {
+  outline: 3px solid #956015;
+  outline-offset: 2px;
+}
+
+.weekControls button:disabled {
+  color: #8c8991;
+  cursor: not-allowed;
+}
+
+.dayGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.day {
+  display: flex;
+  min-width: 0;
+  min-height: 184px;
+  flex-direction: column;
+  padding: 12px 11px 10px;
+  border: 1px solid #e2e0d8;
+  border-radius: 11px;
+  background: #fff;
+}
+
+.day.today {
+  border-color: #d8943f;
+  box-shadow: 0 2px 7px rgb(31 24 45 / 9%);
+}
+
+.dayHeader,
+.teamHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 7px;
+}
+
+.dayHeader > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.weekday {
+  color: #6a6670;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+}
+
+.dayDate {
+  color: #17172a;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.status {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: #f3f3ee;
+  color: #55555d;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.statusGood {
+  background: #e9f3eb;
+  color: #28613d;
+}
+
+.statusWarning {
+  background: #fff2dd;
+  color: #80510c;
+}
+
+.statusActive {
+  background: #eaf1ff;
+  color: #31538e;
+}
+
+.statusAttention {
+  background: #fff0f0;
+  color: #8b3038;
+}
+
+.statusNeutral {
+  background: #f3f3ee;
+  color: #55555d;
+}
+
+.periods {
+  display: grid;
+  min-height: 37px;
+  align-content: center;
+  gap: 3px;
+  margin-top: 8px;
+  color: #171722;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.periods small {
+  color: #6a6670;
+  font-size: 9px;
+  font-weight: 500;
+}
+
+.highlightPeriod {
+  flex: 1;
+  justify-items: center;
+}
+
+.weekendTag {
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: #fff0db;
+  color: #87500a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.absentTag {
+  padding: 7px 12px;
+  border: 1px solid #f0d0d0;
+  border-radius: 8px;
+  background: #fff0f0;
+  color: #8b3038;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.noPeriod {
+  color: #77737b;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.dayFooter {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px;
+  margin-top: auto;
+  padding-top: 11px;
+  color: #6a6670;
+  font-size: 9px;
+}
+
+.dayFooter strong {
+  color: #171722;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.loading {
+  display: grid;
+  min-height: 100px;
+  place-items: center;
+  border: 1px solid #e2e0d8;
+  border-radius: 11px;
+  background: #fff;
+  color: #625f68;
+  font-size: 13px;
+}
+
+.teamGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+  gap: 12px;
+}
+
+.teamCard {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #e2e0d8;
+  border-radius: 11px;
+  background: #fff;
+}
+
+.teamHeader > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.teamHeader strong {
+  color: #17172a;
+  font-size: 13px;
+}
+
+.teamHeader > div > span {
+  color: #625f68;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.teamDetails {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(90px, 0.6fr);
+  gap: 12px;
+}
+
+.teamDetails > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.teamDetails > div > span {
+  color: #716d76;
+  font-size: 10px;
+}
+
+.teamDetails strong {
+  color: #171722;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1160px) {
+  .dayGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (max-width: 760px) {
+  .summaryHeader { align-items: flex-start; flex-direction: column; }
+  .dayGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 390px) {
+  .dayGrid { grid-template-columns: 1fr; }
+  .weekControls { width: 100%; }
+  .weekControls button { flex: 1; padding-inline: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weekControls button { transition: none; }
+}
+
+.tableWrap { overflow-x: auto; width: 100%; border: 1px solid #e7e7df; border-radius: 12px; }
+.table { width: 100%; min-width: 850px; border-collapse: collapse; text-align: left; }
+.table th { padding: 14px 16px; background: #f5f3ee; color: #53535e; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.table td { padding: 12px 16px; border-top: 1px solid #e7e7df; color: #171722; font-size: 13px; white-space: nowrap; }
+.table tbody tr:hover { background: #fbfaf6; }
+.tablePerson { display: flex; align-items: center; gap: 12px; }
+.tablePerson > span:last-child { display: grid; gap: 3px; }
+.tablePerson small { color: #62626c; font-size: 12px; }
+.tableAvatar { display: grid; flex: 0 0 38px; width: 38px; height: 38px; place-items: center; border-radius: 50%; background: #fff0dc; color: #814913; font-weight: 700; }

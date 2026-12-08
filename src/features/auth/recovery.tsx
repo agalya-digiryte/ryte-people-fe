@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { confirmResetPassword, resetPassword } from "aws-amplify/auth";
 import { AuthLayout, BackToSignIn } from "./auth-layout";
+import { passwordHint, validNewPassword } from "./password-policy";
 
 function recoveryError(error: unknown): string {
   const name = error instanceof Error ? error.name : "";
@@ -54,6 +55,7 @@ export function NewPassword() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError("Enter a valid work email."); return; }
     if (!code.trim()) { setError("Enter your reset code."); return; }
     if (!password || password !== confirm) { setError("Enter and confirm the same new password."); return; }
+    if (!validNewPassword(password)) { setError(passwordHint); return; }
     setError(""); setBusy(true);
     try {
       await confirmResetPassword({ username: email.trim(), confirmationCode: code.trim(), newPassword: password });
@@ -66,7 +68,7 @@ export function NewPassword() {
     <form onSubmit={submit} noValidate>
       <div className="field"><label htmlFor="reset-email">Work email</label><input id="reset-email" type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} /></div>
       <div className="field"><label htmlFor="reset-code">Reset code</label><input id="reset-code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={event => setCode(event.target.value)} /></div>
-      <div className="field"><label htmlFor="new-password">New password</label><div className="password-wrap"><input id="new-password" type={show ? "text" : "password"} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} /><button className="password-toggle" type="button" onClick={() => setShow(!show)} aria-label={show ? "Hide passwords" : "Show passwords"}>{show ? "Hide" : "Show"}</button></div></div>
+      <div className="field"><label htmlFor="new-password">New password</label><div className="password-wrap"><input id="new-password" type={show ? "text" : "password"} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} /><button className="password-toggle" type="button" onClick={() => setShow(!show)} aria-label={show ? "Hide passwords" : "Show passwords"}>{show ? "Hide" : "Show"}</button></div><p className="field-hint">{passwordHint}</p></div>
       <div className="field"><label htmlFor="confirm-password">Confirm new password</label><input id="confirm-password" type={show ? "text" : "password"} autoComplete="new-password" value={confirm} onChange={event => setConfirm(event.target.value)} /></div>
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="button button-primary sign-in-button" type="submit" disabled={busy}>{busy ? "Updating…" : "Reset password"}</button>

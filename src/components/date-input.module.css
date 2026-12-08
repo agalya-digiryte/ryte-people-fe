@@ -1,0 +1,17 @@
+.root { position: relative; display: block; min-width: 0; width: 100%; }
+.root > input { width: 100%; padding-right: 42px !important; }
+.root > input::-webkit-calendar-picker-indicator { opacity: 0; pointer-events: none; }
+.trigger { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: #563776; padding: 6px; font-size: 19px; cursor: pointer; }
+.trigger svg { width: 18px; height: 18px; display: block; }
+.trigger:disabled { opacity: .45; cursor: default; }
+.picker { position: absolute; z-index: 50; top: calc(100% + 5px); right: 0; width: min(300px, 90vw); padding: 12px; border: 1px solid #dad6df; border-radius: 10px; background: white; box-shadow: 0 8px 24px rgb(25 20 35 / 18%); color: #171722; }
+.controls { display: grid; grid-template-columns: 30px 1fr 80px 30px; gap: 4px; align-items: center; }
+.controls select, .controls button { min-width: 0; width: 100%; height: 34px; padding: 3px; border: 1px solid #ddd9e2; border-radius: 5px; background: white; color: #171722; font: inherit; font-size: 12px; }
+.controls button { cursor: pointer; font-size: 20px; }
+.grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-top: 10px; text-align: center; }
+.weekday { padding: 5px 0; color: #625f68; font-size: 11px; font-weight: 700; }
+.grid button { height: 34px; border: 0; border-radius: 6px; background: transparent; color: #171722; cursor: pointer; font: inherit; font-size: 12px; }
+.grid button:hover:not(:disabled) { background: #f2eaf9; }
+.grid button[aria-pressed="true"] { background: #563776; color: white; }
+.grid button:disabled { color: #aaa7ad; cursor: default; }
+.root button:focus-visible, .root select:focus-visible { outline: 2px solid #956015; outline-offset: 2px; }

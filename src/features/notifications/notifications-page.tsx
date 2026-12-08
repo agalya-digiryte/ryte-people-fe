@@ -1,3 +1,4 @@
+import { showToast } from "@/components/toast";
 
 import { useState, type FormEvent } from "react";
 import { Icon } from "@/components/icon";
@@ -62,10 +63,7 @@ export function NotificationsPage({ role, onNavigate, announcementPublishing, le
   const baseItems = getNotifications(role);
   const currentReviewer = "Current user";
   const leaveReviewNotifications: NotificationItem[] = leaveRequests.filter(request => request.kind === "leave" && request.status === "Awaiting approval" && request.approvers.includes(currentReviewer)).map(request => {
-    const reviewerIndex = request.approvers.indexOf(currentReviewer);
-    const isCurrentApprover = request.stage === reviewerIndex;
-    const detail = isCurrentApprover ? `This request is waiting for your Approver ${reviewerIndex + 1} decision.` : reviewerIndex < request.stage ? `Approver ${reviewerIndex + 1} approved. The request is now with Approver ${request.stage + 1}.` : `Both approvers were notified. This request is waiting for Approver 1 before it reaches you.`;
-    return { id: `leave-review-${request.id}`, title: `${request.leaveType} request · ${request.employee}`, detail, time: "Just now", category: "Leave", unread: true, needsAction: isCurrentApprover, actionLabel: isCurrentApprover ? "Review request" : "View request", destination: "Approvals" };
+    return { id: `leave-review-${request.id}`, title: `${request.leaveType} request · ${request.employeeName || request.employee}`, detail: "A leave request is ready for your review.", time: "Just now", category: "Leave", unread: true, needsAction: true, actionLabel: "Review request", destination: "Approvals" };
   });
   const items = [...leaveReviewNotifications, ...baseItems];
   const [readIds, setReadIds] = useState<string[]>([]);
@@ -75,11 +73,11 @@ export function NotificationsPage({ role, onNavigate, announcementPublishing, le
   const [announcements, setAnnouncements] = useState(initialAnnouncements);
   const [recipientDraft, setRecipientDraft] = useState<string[]>([]);
   const [savedRecipients, setSavedRecipients] = useState<string[]>([]);
-  const [recipientNotice, setRecipientNotice] = useState("");
+  const setRecipientNotice = showToast;
   const [recipientError, setRecipientError] = useState("");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [announcementNotice, setAnnouncementNotice] = useState("");
+  const setAnnouncementNotice = showToast;
   const [announcementError, setAnnouncementError] = useState("");
   const [composerOpen, setComposerOpen] = useState(false);
   const [replyOpenId, setReplyOpenId] = useState("");
@@ -174,13 +172,10 @@ export function NotificationsPage({ role, onNavigate, announcementPublishing, le
   }
 
   return <section className="notifications-page" aria-labelledby="notifications-title">
-    <div className="page-heading notifications-heading">
-      <div>
-        <h1 id="notifications-title">Notifications<span className="title-period">.</span></h1>
-        <p>Important updates, reminders and announcements for your workspace.</p>
-      </div>
-      {activeTab === "inbox" && unreadCount > 0 && <button className="notification-mark-all" onClick={() => setReadIds(items.map(item => item.id))}>Mark all as read</button>}
-    </div>
+    {activeTab === "inbox" && unreadCount > 0 ? <div className="page-heading notifications-heading">
+      <h1 id="notifications-title" className="sr-only">Notifications</h1>
+      <button className="notification-mark-all" onClick={() => setReadIds(items.map(item => item.id))}>Mark all as read</button>
+    </div> : <h1 id="notifications-title" className="sr-only">Notifications</h1>}
 
     <div className="notifications-tabs" role="group" aria-label="Notification sections">
       <button aria-pressed={activeTab === "inbox"} className={activeTab === "inbox" ? "selected" : ""} onClick={() => { setActiveTab("inbox"); setAnnouncementNotice(""); }}>
@@ -214,7 +209,7 @@ export function NotificationsPage({ role, onNavigate, announcementPublishing, le
           </label>)}
         </fieldset>
         <div className="notification-recipient-footer">
-          <span>{recipientNotice && <span role="status">{recipientNotice}</span>}{recipientError && <span className="notification-error" role="alert">{recipientError}</span>}</span>
+          <span>{recipientError && <span className="notification-error" role="alert">{recipientError}</span>}</span>
           <button className="button button-secondary" onClick={saveRecipients}>Save recipients</button>
         </div>
       </details>}
@@ -249,10 +244,8 @@ export function NotificationsPage({ role, onNavigate, announcementPublishing, le
       </div>
       <p className="notifications-scope-note">Your inbox follows your account access and assigned reminders.</p>
     </div> : <div className="announcements-content">
-      <div className="announcements-heading">
-        <div><h2>Announcements</h2><p>Updates from the People team and workspace leaders.</p></div>
-        {acknowledgementCount > 0 && <span className="announcement-pending">{acknowledgementCount} awaiting acknowledgement</span>}
-      </div>
+      <h2 className="sr-only">Announcements</h2>
+      {acknowledgementCount > 0 && <div className="announcements-heading"><span className="announcement-pending">{acknowledgementCount} awaiting acknowledgement</span></div>}
 
       {canPublish && <><button type="button" className="button button-primary" onClick={() => { setAnnouncementError(""); setAnnouncementNotice(""); setComposerOpen(true); }}>Publish an announcement</button>{composerOpen && <Modal labelledBy="announcement-compose-title" className="app-modal" onClose={() => setComposerOpen(false)}><section className="announcement-composer"><header><h2 id="announcement-compose-title">Publish an announcement</h2><button type="button" className="icon-button" aria-label="Close announcement form" onClick={() => setComposerOpen(false)}><Icon name="close" /></button></header>
         
@@ -260,7 +253,7 @@ export function NotificationsPage({ role, onNavigate, announcementPublishing, le
           <div className="field"><label htmlFor="announcement-title">Title</label><input id="announcement-title" value={title} maxLength={90} onChange={event => { setTitle(event.target.value); setAnnouncementError(""); setAnnouncementNotice(""); }} placeholder="Write a clear title" required /></div>
           <div className="field"><label htmlFor="announcement-body">Message</label><textarea id="announcement-body" value={body} maxLength={900} rows={4} onChange={event => { setBody(event.target.value); setAnnouncementError(""); setAnnouncementNotice(""); }} placeholder="Share the information employees need" required /></div>
           <div className="announcement-publish-footer">
-            <span>{announcementError && <span className="notification-error" role="alert">{announcementError}</span>}{announcementNotice && <span className="notification-success" role="status">{announcementNotice}</span>}</span>
+            <span>{announcementError && <span className="notification-error" role="alert">{announcementError}</span>}</span>
             <button className="button button-primary" type="submit">Publish announcement <Icon name="arrow" /></button>
           </div>
         </form>

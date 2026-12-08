@@ -18,7 +18,8 @@ export const leavePolicyOptions = ["India leave policy", "UK leave policy", "Con
 export const holidayPolicyOptions = ["India holiday policy", "UK holiday policy"];
 export const policyApplicabilityOptions = ["Apply", "Do not apply"];
 export const periodMonthOptions = Array.from({ length: 24 }, (_, index) => String(index + 1));
-export const indianStates = ["Tamil Nadu", "Karnataka", "Maharashtra", "Telangana", "Kerala", "Other"];
+export const indianStates = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Andaman and Nicobar Islands", "Chandigarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry"];
+export const ukRegions = ["England", "Scotland", "Wales", "Northern Ireland"];
 
 export function onboardingCountryFields(country: string, rightToWorkEligible: boolean, values: Record<string, string>): HrField[] {
   return [
@@ -31,8 +32,6 @@ export function onboardingCountryFields(country: string, rightToWorkEligible: bo
 export const commonHrFields: HrField[] = [
   { key: "contractType", label: "Contract type", status: "Required", type: "select", options: consultantContractTypes },
   { key: "locationType", label: "Work location type", status: "Required", type: "select", options: ["Office", "Hybrid", "Remote"] },
-  { key: "timeZone", label: "Time zone", status: "Required", help: "Use an IANA time zone, such as Asia/Kolkata or Europe/London." },
-  { key: "contractedHours", label: "Contracted hours per week", status: "Required", type: "number" },
   { key: "actualStartDate", label: "Actual start date", status: "Conditional", type: "date", help: "Complete when the actual start differs from the contracted start date." },
   { key: "team", label: "Team", status: "Required", help: "Record the employee’s team separately from their department." },
   { key: "policyVersion", label: "Policy version", status: "Required", readOnly: true, help: "Filled from the assigned country policy version." },

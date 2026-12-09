@@ -1,0 +1,53 @@
+.page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 32px 20px;
+  background: #f7f4ef;
+}
+.page::before, .page::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 500px;
+  height: 500px;
+  border-radius: 50%;
+  background: #ffe7ca;
+  pointer-events: none;
+}
+.page::before { top: -395px; left: -145px; box-shadow: -125px -26px 0 22px #ffbd69; }
+.page::after { right: -245px; bottom: -400px; box-shadow: 100px 15px 0 26px #ffa038; }
+.card {
+  width: min(100%, 500px);
+  padding: 38px 40px 34px;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgba(65, 46, 25, .10);
+}
+.brand { justify-content: center; color: #101021; font-size: 27px; margin-bottom: 36px; }
+.symbol { width: 42px; height: 42px; border-radius: 11px; background: #f79320; color: #101021; font-size: 31px; }
+.symbol span { color: #101021; }
+.heading { margin: 0; color: #101021; font-size: clamp(30px, 5vw, 36px); line-height: 1.15; letter-spacing: -.035em; }
+.heading span { color: #f79320; }
+.intro { margin: 12px 0 30px; color: #625f6c; font-size: 16px; }
+.googleButton {
+  width: 100%; min-height: 52px; display: flex; align-items: center; justify-content: center; gap: 18px;
+  border: 1px solid #e88616; border-radius: 10px; background: #f79320; color: #101021;
+  font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.googleButton:hover:not(:disabled) { background: #e89537; }
+.googleButton:focus-visible { outline: 3px solid #8a4b09; outline-offset: 3px; }
+.googleButton:disabled { opacity: .65; cursor: wait; }
+.googleIcon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: #fff; }
+.support { margin: 14px 0 0; color: #625f6c; text-align: center; font-size: 13px; }
+.help { margin: 28px 0 0; padding-top: 24px; border-top: 1px solid #e7e7df; color: #625f6c; text-align: center; font-size: 13px; }
+.help strong { color: #101021; }
+@media (max-width: 480px) {
+  .card { padding: 30px 24px; }
+  .brand { margin-bottom: 32px; font-size: 24px; }
+  .page::before, .page::after { opacity: .6; }
+}

@@ -3,13 +3,15 @@ import { showToast } from "@/components/toast";
 import { signOut } from "aws-amplify/auth";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./icon";
+import { ProfileAvatar } from "./profile-avatar";
+import { clearUserApiCache, userApi } from "@/lib/user-api";
 import { Dashboard, roleLabels, type PreviewRole } from "@/features/dashboard/dashboard";
 import { MyProfile } from "@/features/profile/my-profile";
 import { initialProfileDetails, type PersonalDetails, type ProfileChangeRequest, type ProfileUpdateNotice } from "@/features/profile/profile-data";
 import { PeopleDirectory } from "@/features/people/people-directory";
 import { AttendancePage } from "@/features/attendance/attendance-page";
 import { AttendanceConnected } from "@/features/attendance/attendance-connected";
-import { getToday, punch, type AttendanceToday, type Correction } from "@/features/attendance/attendance-api";
+import { getToday, isDuringHalfDayLeave, punch, workedMilliseconds, type AttendanceToday, type Correction } from "@/features/attendance/attendance-api";
 import { initialAttendanceSession, type AttendanceSession } from "@/features/attendance/attendance-types";
 import { approverChain, initialApprovalRule, type ApprovalRule } from "@/features/leave/approval-types";
 import { ukEmployeePickerNames } from "@/features/people/people-directory";
@@ -34,6 +36,8 @@ const sections = [
 ];
 
 export function AppShell({ role, accountName, designation = "Employee" }: { role: PreviewRole; accountName: string; designation?: string }) {
+  const [accountUserId, setAccountUserId] = useState("");
+  useEffect(() => { let active = true; userApi<{ id: string }>("/user/get-user").then(user => { if (active) setAccountUserId(user.id); }).catch(() => {}); return () => { active = false; }; }, [accountName]);
   const [active, setActive] = useState("Overview");
   const previousSections = useRef<string[]>([]);
   const [visited, setVisited] = useState<Set<string>>(() => new Set(["Overview"]));
@@ -91,11 +95,24 @@ export function AppShell({ role, accountName, designation = "Employee" }: { role
   const alexSchedule = attendanceToday?.schedule ?? emptySchedule;
   const attendanceSessionForUi = { ...attendanceSession, priorDayResolved: !!attendanceToday && !attendanceToday.prior_exception && !attendanceBusy };
 
+  const attendanceRead = useRef(0);
+  const punchInFlight = useRef(false);
+
+  function applyAttendance(data: AttendanceToday) {
+    setAttendanceToday(data);
+    setAttendanceError("");
+    const sessions = data.record?.sessions ?? [];
+    const first = sessions[0];
+    const last = sessions.at(-1);
+    const latestCheckout = sessions.findLast(session => session.check_out)?.check_out;
+    setAttendanceSession({ startedAt: last && !last.check_out ? Date.parse(last.check_in) : null, lastCheckInAt: first ? Date.parse(first.check_in) : null, lastCheckOutAt: latestCheckout ? Date.parse(latestCheckout) : null, elapsedMs: workedMilliseconds(sessions), checkedOut: !!last?.check_out, priorDayResolved: !data.prior_exception, priorDayResolvedDate: null });
+  }
+
   async function refreshAttendance() {
-    const data = await getToday(); setAttendanceToday(data); setAttendanceError("");
-    const sessions = data.record?.sessions ?? []; const last = sessions.at(-1);
-    const elapsedMs = sessions.reduce((total, item) => total + (item.check_out ? Date.parse(item.check_out) - Date.parse(item.check_in) : 0), 0);
-    setAttendanceSession({ startedAt: last && !last.check_out ? Date.parse(last.check_in) : null, lastCheckInAt: last ? Date.parse(last.check_in) : null, lastCheckOutAt: last?.check_out ? Date.parse(last.check_out) : null, elapsedMs, checkedOut: !!last?.check_out, priorDayResolved: !data.prior_exception, priorDayResolvedDate: null });
+    const read = ++attendanceRead.current;
+    const data = await getToday();
+    if (read === attendanceRead.current) applyAttendance(data);
+    return data;
   }
   function handleAttendanceLoadError(error: unknown) {
     const message = error instanceof Error ? error.message : "Unable to load attendance.";
@@ -106,12 +123,26 @@ export function AppShell({ role, accountName, designation = "Employee" }: { role
     }
     setAttendanceError(message);
   }
-  useEffect(() => {
-    refreshAttendance().catch(handleAttendanceLoadError);
-  }, [accountName, role]);
-
   const refreshAttendanceRef = useRef(refreshAttendance);
   useEffect(() => { refreshAttendanceRef.current = refreshAttendance; });
+  useEffect(() => {
+    refreshAttendanceRef.current().catch(handleAttendanceLoadError);
+    if (active !== "Overview" && active !== "Attendance") return;
+    let refreshing = false;
+    async function refreshVisibleAttendance() {
+      if (document.hidden || punchInFlight.current || refreshing) return;
+      refreshing = true;
+      try { await refreshAttendanceRef.current(); }
+      catch { /* Background refresh failures can recover on the next refresh. */ }
+      finally { refreshing = false; }
+    }
+    const timer = window.setInterval(refreshVisibleAttendance, 30000);
+    document.addEventListener("visibilitychange", refreshVisibleAttendance);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshVisibleAttendance);
+    };
+  }, [accountName, role, active]);
   useEffect(() => {
     const cutoff = attendanceToday?.record?.leave_checkout_at;
     if (!cutoff || attendanceToday?.record?.sessions.at(-1)?.check_out) return;
@@ -179,11 +210,27 @@ export function AppShell({ role, accountName, designation = "Employee" }: { role
   }
 
   async function toggleAttendance() {
-    if (attendanceBusy) return;
+    if (punchInFlight.current || attendanceToday?.record?.status === "On leave" || isDuringHalfDayLeave(attendanceToday?.record, Date.now())) return;
+    punchInFlight.current = true;
     setAttendanceBusy(true);
-    try { const action = attendanceSession.startedAt === null ? "check-in" : "check-out"; await punch(action, crypto.randomUUID()); showToast(action === "check-in" ? "Checked in successfully." : "Checked out successfully."); await refreshAttendance(); }
-    catch (e) { setAttendanceError(e instanceof Error ? e.message : "Unable to record attendance."); }
-    finally { setAttendanceBusy(false); }
+    try {
+      const action = attendanceSession.startedAt === null ? "check-in" : "check-out";
+      const { record } = await punch(action, crypto.randomUUID());
+      if (attendanceToday?.work_date === record.work_date && record.status) {
+        attendanceRead.current++;
+        applyAttendance({ ...attendanceToday, record });
+      } else {
+        await refreshAttendance();
+      }
+      showToast(action === "check-in" ? "Checked in successfully." : "Checked out successfully.");
+    }
+    catch (e) {
+      const latest = await refreshAttendance().catch(() => null);
+      if (latest?.record?.status !== "On leave" && !isDuringHalfDayLeave(latest?.record, Date.now())) {
+        setAttendanceError(e instanceof Error ? e.message : "Unable to record attendance.");
+      }
+    }
+    finally { punchInFlight.current = false; setAttendanceBusy(false); }
   }
 
   function createAttendanceLeaveRequest({ date, leaveType, reason }: { date: string; leaveType: string; reason: string }) {
@@ -210,12 +257,12 @@ export function AppShell({ role, accountName, designation = "Employee" }: { role
       <header className="topbar">
         <button className="icon-button mobile-menu" aria-label="Open navigation" aria-expanded={drawer} onClick={() => setDrawer(true)}><Icon name="menu" /></button>
         <div className="breadcrumb"><button type="button" className="workspace-back" onClick={goBack} aria-label="Go back to previous section">← Back</button><Icon name="chevron" /><strong>{active}</strong></div>
-        <div className="top-actions"><button className="icon-button notification-button" aria-label="View notifications" onClick={() => navigate("Notifications")}><Icon name="bell" /></button><div className="top-divider" /><div className="account-wrap"><button className="account-button" aria-expanded={menu} aria-controls="account-menu" onClick={() => setMenu(!menu)}><span className="avatar">•</span><span className="account-copy"><strong>{accountName}</strong><small>{roleLabels[role]}</small></span><Icon name="down" /></button>{menu && <div id="account-menu" className="account-menu"><button onClick={() => { setMenu(false); navigate("My Profile"); }}>My profile</button><button type="button" onClick={async () => { try { await signOut(); window.location.assign(`${process.env.NEXT_PUBLIC_GITHUB_PAGES === "true" ? "/ryte-people-fe" : ""}/login/`); } catch { window.alert("Unable to sign out. Please try again."); } }}>Sign out</button></div>}</div></div>
+        <div className="top-actions"><button className="icon-button notification-button" aria-label="View notifications" onClick={() => navigate("Notifications")}><Icon name="bell" /></button><div className="top-divider" /><div className="account-wrap"><button className="account-button" aria-expanded={menu} aria-controls="account-menu" onClick={() => setMenu(!menu)}><ProfileAvatar className="avatar" userId={accountUserId} name={accountName} /><span className="account-copy"><strong>{accountName}</strong><small>{roleLabels[role]}</small></span><Icon name="down" /></button>{menu && <div id="account-menu" className="account-menu"><button onClick={() => { setMenu(false); navigate("My Profile"); }}>My profile</button><button type="button" onClick={async () => { try { await signOut(); clearUserApiCache(); window.location.assign(`${process.env.NEXT_PUBLIC_GITHUB_PAGES === "true" ? "/ryte-people-fe" : ""}/login/`); } catch { window.alert("Unable to sign out. Please try again."); } }}>Sign out</button></div>}</div></div>
       </header>
       <main id="main-content" className="page-content" tabIndex={-1}>
         <div hidden={active !== "Overview"}><Dashboard active={active === "Overview"} attendanceToday={attendanceToday} onAttendanceHistory={() => { setHistoryIntent(value => value + 1); navigate("Attendance"); }} onHolidays={() => { setHolidaysIntent(value => value + 1); navigate("Leave & holidays"); }} role={role} onNavigate={navigate} attendanceSession={attendanceSessionForUi} schedule={alexSchedule} onToggleAttendance={toggleAttendance} onResolvePriorDay={resolvePriorDay} /></div>
         <div hidden={active !== "My Profile"}>{visited.has("My Profile") && <MyProfile details={profileDetailsByName["Current user"] ?? initialProfileDetails} onDetailsChange={details => setProfileDetailsByName(current => ({ ...current, "Current user": details }))} onNotifyHr={notice => setProfileUpdateNotices(current => [notice, ...current])} rightToWorkEligible={eligibleRightToWork.includes("Current user")} />}</div>
-        <div hidden={active !== "People"}>{visited.has("People") && <PeopleDirectory accountName={accountName} role={role} eligibleRightToWork={eligibleRightToWork} rightToWorkReminderDays={rightToWorkReminderDays} legalEntities={legalEntities} policies={employmentPolicies} profilePermissions={profilePermissions} employeeAccessByName={employeeAccessByName} employeeDocumentsByName={employeeDocumentsByName} profileDetailsByName={profileDetailsByName} profileChangeRequests={profileChangeRequests} profileUpdateNotices={profileUpdateNotices} onAcknowledgeProfileUpdate={id => setProfileUpdateNotices(current => current.map(notice => notice.id === id ? { ...notice, acknowledged: true } : notice))} onReviewProfileChangeRequest={reviewProfileChangeRequest} onProfilePermissionsChange={(name, fields) => setProfilePermissions(current => ({ ...current, [name]: fields }))} onEmployeeAccessChange={(name, access) => setEmployeeAccessByName(current => ({ ...current, [name]: access }))} onProfileDetailsChange={(name, details) => setProfileDetailsByName(current => ({ ...current, [name]: details }))} onEmployeeCountryChange={updateEmployeeCountry} onEmployeeDocumentsByNameChange={(name, documents) => setEmployeeDocumentsByName(current => ({ ...current, [name]: documents }))} />}</div>
+        <div hidden={active !== "People"}>{visited.has("People") && <PeopleDirectory active={active === "People"} accountName={accountName} role={role} eligibleRightToWork={eligibleRightToWork} rightToWorkReminderDays={rightToWorkReminderDays} legalEntities={legalEntities} policies={employmentPolicies} profilePermissions={profilePermissions} employeeAccessByName={employeeAccessByName} employeeDocumentsByName={employeeDocumentsByName} profileDetailsByName={profileDetailsByName} profileChangeRequests={profileChangeRequests} profileUpdateNotices={profileUpdateNotices} onAcknowledgeProfileUpdate={id => setProfileUpdateNotices(current => current.map(notice => notice.id === id ? { ...notice, acknowledged: true } : notice))} onReviewProfileChangeRequest={reviewProfileChangeRequest} onProfilePermissionsChange={(name, fields) => setProfilePermissions(current => ({ ...current, [name]: fields }))} onEmployeeAccessChange={(name, access) => setEmployeeAccessByName(current => ({ ...current, [name]: access }))} onProfileDetailsChange={(name, details) => setProfileDetailsByName(current => ({ ...current, [name]: details }))} onEmployeeCountryChange={updateEmployeeCountry} onEmployeeDocumentsByNameChange={(name, documents) => setEmployeeDocumentsByName(current => ({ ...current, [name]: documents }))} />}</div>
         <div hidden={active !== "Attendance"}>{attendanceError && <p className="form-error" role="alert">{attendanceError} <button onClick={() => void refreshAttendance().catch(handleAttendanceLoadError)}>Retry</button></p>}{visited.has("Attendance") && <AttendanceConnected role={attendanceRole} today={attendanceToday} refresh={refreshAttendance} toggle={() => void toggleAttendance()} approvalOnly={false} historyIntent={historyIntent} correctionIntent={attendanceCorrectionIntent} onCorrectionIntentHandled={() => setAttendanceCorrectionIntent(null)} active={active === "Attendance"} resolutionToken={resolutionIntent?.kind === "correction" ? resolutionIntent.token : undefined} onPendingCountChange={setAttendancePendingCount} onBack={() => setShowAttendanceApprovals(false)} />}</div>
         <div hidden={active !== "Leave & holidays" && (active !== "Approvals" || !canReviewApprovals)}>{(visited.has("Leave & holidays") || (visited.has("Approvals") && canReviewApprovals)) && <LeavePage holidaysIntent={holidaysIntent} attendanceReviewing={editingAttendanceApproval} canReviewApprovals={canReviewApprovals} pageActive={active === "Leave & holidays" || (active === "Approvals" && canReviewApprovals)} view={active === "Approvals" ? "approvals" : "leave"} resolutionIntent={resolutionIntent?.kind === "leave" ? resolutionIntent : undefined} onLeaveSubmitted={() => void refreshAttendance().catch(handleAttendanceLoadError)} onResolutionHandled={() => setResolutionIntent(null)} role={attendanceRole} approvalRule={approvalRule} leaveRequests={leaveRequests} setLeaveRequests={setLeaveRequests} ledger={leaveLedger} setLedger={setLeaveLedger} festiveLeaveCounts={festiveLeaveCounts} leavePolicies={leavePolicies} attendancePendingCount={attendancePendingCount} attendanceContent={showAttendanceApprovals && active === "Approvals" ? <AttendanceConnected role={attendanceRole} today={attendanceToday} refresh={refreshAttendance} toggle={() => void toggleAttendance()} approvalOnly approvalReviewer={canReviewApprovals} onReviewChange={setEditingAttendanceApproval} onOpenCorrectionInHistory={correction => { setAttendanceCorrectionIntent({ correction, token: Date.now() }); navigate("Attendance"); }} onPendingCountChange={setAttendancePendingCount} onBack={() => setShowAttendanceApprovals(false)} /> : null} attendanceApprovalsOpen={showAttendanceApprovals} onAttendanceApprovalsChange={open => { setShowAttendanceApprovals(open); if (!open) setEditingAttendanceApproval(false); }} />}</div>
         {active === "Approvals" && !canReviewApprovals && <section className="placeholder-page"><p role="status">{approvalAccessLoading ? "Checking approval access…" : approvalAccessError ? "Unable to check approval access. Retry from the sidebar." : "You are not currently assigned as an approver."}</p></section>}

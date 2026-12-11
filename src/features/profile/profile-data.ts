@@ -15,6 +15,10 @@ export type PersonalDetails = {
   bio: string;
 };
 
+export function changedProfileFields(draft: PersonalDetails, saved: PersonalDetails): (keyof PersonalDetails)[] {
+  return (Object.keys(draft) as (keyof PersonalDetails)[]).filter(key => draft[key].trim() !== saved[key].trim());
+}
+
 export type SensitiveProfileChanges = Pick<PersonalDetails, "phone" | "personalEmail" | "residentialAddress" | "emergencyContactName" | "emergencyContactRelationship" | "emergencyContactPhone">;
 
 export type ProfileChangeRequest = {

@@ -3,9 +3,10 @@ import { showToast } from "@/components/toast";
 import { DateInput } from "@/components/date-input";
 import { useWorkspaceBack } from "@/components/workspace-back";
 import { userApi } from "@/lib/user-api";
+import { useVisibleRefresh } from "@/lib/use-visible-refresh";
 import { formatTime12 } from "@/lib/time-format";
 
-import { useEffect, useMemo, useState, type Dispatch, type FormEvent, type SetStateAction, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction, type ReactNode } from "react";
 import { Icon } from "@/components/icon";
 import { Modal } from "@/components/modal";
 import type { PreviewRole } from "@/features/dashboard/dashboard";
@@ -40,7 +41,9 @@ export type LeaveRequest = {
   reason: string;
   canCancel?: boolean;
   firstApprovalCompleted?: boolean | null;
-  approvalDetails?: { name: string; approved: boolean; isCurrentUser: boolean }[];
+  superAdminApproved?: boolean;
+  superAdminApprovedBy?: string;
+  approvalDetails?: { name: string; approved: boolean; isCurrentUser: boolean; approvedBy?: string | null; approvedByCurrentUser?: boolean }[];
   canDecide?: boolean;
   routeConfigured?: boolean;
   approvers: string[];
@@ -62,8 +65,10 @@ type CompRequest = {
   createdAt?: string;
   canDecide?: boolean;
   plannedHours?: number;
+  superAdminApproved?: boolean;
+  superAdminApprovedBy?: string;
   approvedByCurrentUser?: boolean;
-  approvalDetails?: { name: string; approved: boolean; isCurrentUser: boolean }[];
+  approvalDetails?: { name: string; approved: boolean; isCurrentUser: boolean; approvedBy?: string | null; approvedByCurrentUser?: boolean }[];
   plannedStart?: string; plannedEnd?: string; actualStart?: string; actualEnd?: string;
   actualDate?: string;
   actualHours?: number;
@@ -118,13 +123,13 @@ function leaveFromApi(record: LeaveRecord, own: boolean, assigned = false): Leav
   return { id: `${record.user_id}/${record.request_id}`, userId: record.user_id, requestId: record.request_id,
     kind: "leave", employee: own ? "Current user" : record.employee, employeeName: record.employee, dayParts: record.day_parts, dayPeriods: record.day_periods, screenshotCount: record.screenshot_count, designation: "Employee", leaveType: record.leave_type,
     startDate: record.start_date, endDate: record.end_date, days: record.days, status, reason: record.reason,
-    canCancel: record.can_cancel, firstApprovalCompleted: record.first_approval_completed, approvalDetails: record.approval_details?.map(item => ({ name: item.name, approved: item.approved, isCurrentUser: item.is_current_user })), canDecide: record.can_decide, approvers, stage: 0, assignedTo: approvers[0] ?? "", history: [] };
+    canCancel: record.can_cancel, firstApprovalCompleted: record.first_approval_completed, superAdminApproved: record.super_admin_approved, superAdminApprovedBy: record.super_admin_approved_by, approvalDetails: record.approval_details?.map(item => ({ name: item.name, approved: item.approved, isCurrentUser: item.is_current_user, approvedBy: item.approved_by, approvedByCurrentUser: item.approved_by_current_user })), canDecide: record.can_decide, approvers, stage: 0, assignedTo: approvers[0] ?? "", history: [] };
 }
 
 function compFromApi(record: CompRecord, own: boolean): CompRequest {
   return { id: `${record.user_id}/${record.request_id}`, userId: record.user_id, requestId: record.request_id,
     kind: record.actual_date ? "report" : "prebooking", employee: own ? "Current user" : record.employee, employeeName: record.employee,
-    status: record.status, canDecide: record.can_decide, approvedByCurrentUser: record.approved_by_current_user, approvalDetails: record.approval_details?.map(item => ({ name: item.name, approved: item.approved, isCurrentUser: item.is_current_user })), plannedDate: record.planned_date, createdAt: record.created_at, plannedHours: record.planned_hours,
+    status: record.status, canDecide: record.can_decide, superAdminApproved: record.super_admin_approved, superAdminApprovedBy: record.super_admin_approved_by, approvedByCurrentUser: record.approved_by_current_user, approvalDetails: record.approval_details?.map(item => ({ name: item.name, approved: item.approved, isCurrentUser: item.is_current_user, approvedBy: item.approved_by, approvedByCurrentUser: item.approved_by_current_user })), plannedDate: record.planned_date, createdAt: record.created_at, plannedHours: record.planned_hours,
     actualDate: record.actual_date, actualHours: record.actual_hours, plannedStart: record.planned_start_time, plannedEnd: record.planned_end_time, actualStart: record.actual_start_time, actualEnd: record.actual_end_time, plannedNotes: record.reason,
     notes: record.report ?? record.reason, history: (record.history ?? []).map(item => ({ approver: item.actor, decision: item.decision, at: item.at, note: item.note })), creditDays: record.credit_days, rejectionReason: record.rejection_reason, screenshotCount: record.screenshot_count, workReportRequired: record.controls?.compOffWorkReport ?? true };
 }
@@ -155,6 +160,27 @@ function formatDate(value: string, options: Intl.DateTimeFormatOptions = { day: 
 
 function formatRange(start: string, end: string) {
   return start === end ? formatDate(start) : `${formatDate(start)} – ${formatDate(end)}`;
+}
+
+function formatBookedDates(request: LeaveRequest) {
+  const dates = Object.keys(request.dayParts ?? request.dayPeriods ?? {}).sort();
+  if (!dates.length) return request.startDate === request.endDate ? formatDate(request.startDate) : null;
+
+  const ranges: { start: string; end: string }[] = [];
+  for (const date of dates) {
+    const range = ranges.at(-1);
+    if (range) {
+      const next = parseDate(range.end);
+      next.setDate(next.getDate() + 1);
+      if (isoDate(next) === date) {
+        range.end = date;
+        continue;
+      }
+    }
+    ranges.push({ start: date, end: date });
+  }
+
+  return ranges.map(({ start, end }) => formatRange(start, end)).join(", ");
 }
 
 function formatDays(days: number) {
@@ -231,7 +257,8 @@ export function LeavePage({ holidaysIntent = 0, attendanceReviewing = false, can
   const [compApprovalTab, setCompApprovalTab] = useState<"requests" | "history">("requests");
   const [viewedLeaveId, setViewedLeaveId] = useState("");
   useEffect(() => { if (view !== "approvals") setViewedLeaveId(""); }, [view]);
-  const [decisionBusy, setDecisionBusy] = useState(false);
+  const [decisionBusy, setDecisionBusy] = useState<string[]>([]);
+  const [compDecisionBusy, setCompDecisionBusy] = useState<string[]>([]);
   const [approvalHistoryDate, setApprovalHistoryDate] = useState("");
   const [myLeaveFilter, setMyLeaveFilter] = useState<MyLeaveFilter>("all");
   useEffect(() => {
@@ -293,6 +320,10 @@ export function LeavePage({ holidaysIntent = 0, attendanceReviewing = false, can
   const [workReportError, setWorkReportError] = useState("");
   const [reportingId, setReportingId] = useState("");
   const [viewedCompId, setViewedCompId] = useState("");
+  const refreshRevision = useVisibleRefresh(pageActive && !applyFormOpen && !prebookingOpen && !viewedLeaveId && !viewedCompId && !reportingId && !validatingId && !leaveSubmitting && !compBusy && decisionBusy.length === 0 && compDecisionBusy.length === 0, "/leave,/approvals,/settings");
+  const loadedViews = useRef(new Set<string>());
+  const viewCache = useRef<Partial<Record<"leave" | "approvals", { leave?: LeaveRequest[]; comp?: CompRequest[] }>>>({});
+  const displayedView = useRef<"leave" | "approvals" | null>(null);
   const [actualDate, setActualDate] = useState("");
   const [actualStart, setActualStart] = useState("");
   const [actualEnd, setActualEnd] = useState("");
@@ -305,55 +336,71 @@ export function LeavePage({ holidaysIntent = 0, attendanceReviewing = false, can
   useEffect(() => {
     if (!pageActive) return;
     let current = true;
-    setBackendLoading(true); setBackendError("");
+    if (displayedView.current !== view) {
+      const cached = viewCache.current[view];
+      if (cached?.leave) setLeaveRequests(cached.leave);
+      if (cached?.comp) setCompRequests(cached.comp);
+      displayedView.current = view;
+    }
+    const background = loadedViews.current.has(view);
+    if (!background) setBackendLoading(true);
+    setBackendError("");
     let own: LeaveRecord[] | null = null;
     let ownReady = false;
     let approvalsReady = view !== "approvals";
-    const updateLoading = () => { if (current && ownReady && approvalsReady) setBackendLoading(false); };
+    const updateLoading = () => { if (current && ownReady && approvalsReady) { loadedViews.current.add(view); setBackendLoading(false); } };
     let queue: LeaveRecord[] = [];
     let history: LeaveRecord[] = [];
     let comp: CompRecord[] = [];
+    let ownCompReady = false;
     let compQueue: CompRecord[] = [];
     let compHistory: CompRecord[] = [];
     const updateLeave = () => {
       if (!current || !own || !approvalsReady) return;
       const ownIds = new Set(own.map(item => `${item.user_id}/${item.request_id}`));
       const queueIds = new Set(queue.map(item => `${item.user_id}/${item.request_id}`));
-      setLeaveRequests([...own.map(item => leaveFromApi(item, true, queueIds.has(`${item.user_id}/${item.request_id}`))), ...queue.filter(item => !ownIds.has(`${item.user_id}/${item.request_id}`)).map(item => leaveFromApi(item, false, true)), ...history.filter(item => !ownIds.has(`${item.user_id}/${item.request_id}`) && !queueIds.has(`${item.user_id}/${item.request_id}`)).map(item => leaveFromApi(item, false))]);
+      const result = [...own.map(item => leaveFromApi(item, true, queueIds.has(`${item.user_id}/${item.request_id}`))), ...queue.filter(item => !ownIds.has(`${item.user_id}/${item.request_id}`)).map(item => leaveFromApi(item, false, true)), ...history.filter(item => !ownIds.has(`${item.user_id}/${item.request_id}`) && !queueIds.has(`${item.user_id}/${item.request_id}`)).map(item => leaveFromApi(item, false))];
+      viewCache.current[view] = { ...viewCache.current[view], leave: result };
+      setLeaveRequests(result);
     };
     const updateComp = () => {
-      if (!current) return;
+      if (!current || !ownCompReady) return;
       const ownIds = new Set(comp.map(item => `${item.user_id}/${item.request_id}`));
       const queueIds = new Set(compQueue.map(item => `${item.user_id}/${item.request_id}`));
-      setCompRequests([...comp.map(item => compFromApi(compQueue.find(queued => queued.user_id === item.user_id && queued.request_id === item.request_id) ?? compHistory.find(historyItem => historyItem.user_id === item.user_id && historyItem.request_id === item.request_id) ?? item, true)), ...compQueue.filter(item => !ownIds.has(`${item.user_id}/${item.request_id}`)).map(item => compFromApi(item, false)), ...compHistory.filter(item => !ownIds.has(`${item.user_id}/${item.request_id}`) && !queueIds.has(`${item.user_id}/${item.request_id}`)).map(item => compFromApi(item, false))]);
+      const result = [...comp.map(item => compFromApi(compQueue.find(queued => queued.user_id === item.user_id && queued.request_id === item.request_id) ?? compHistory.find(historyItem => historyItem.user_id === item.user_id && historyItem.request_id === item.request_id) ?? item, true)), ...compQueue.filter(item => !ownIds.has(`${item.user_id}/${item.request_id}`)).map(item => compFromApi(item, false)), ...compHistory.filter(item => !ownIds.has(`${item.user_id}/${item.request_id}`) && !queueIds.has(`${item.user_id}/${item.request_id}`)).map(item => compFromApi(item, false))];
+      viewCache.current[view] = { ...viewCache.current[view], comp: result };
+      setCompRequests(result);
     };
     const fail = (error: unknown) => { if (current) setBackendError(error instanceof Error ? error.message : "Unable to load some leave information."); };
     const tasks: Promise<unknown>[] = [];
     const compTasks: Promise<unknown>[] = [];
-    setCompLoading(true);
+    if (!background) setCompLoading(true);
     tasks.push(leaveBalances().then(result => { if (current) { setBackendBalances(result.balances); setBalanceYear(result.year); } }).catch(fail));
     tasks.push(myLeaveRequests().then(result => { own = result.requests; updateLeave(); }).catch(fail).finally(() => { ownReady = true; updateLoading(); }));
-    compTasks.push(myCompRequests().then(result => { comp = result.requests; updateComp(); }).catch(fail));
+    compTasks.push(myCompRequests().then(result => { comp = result.requests; ownCompReady = true; updateComp(); }).catch(fail));
     if (view === "approvals") {
       const approvalQueueTask = fetchLeaveApprovalQueue().then(result => { queue = result.requests; updateLeave(); }).catch(fail);
-      const approvalHistoryTask = (isAdmin ? allLeaveRecords() : leaveApprovalHistory()).then(result => { history = result.requests; updateLeave(); }).catch(fail);
+      const needsLeaveHistory = approvalHistoryOpen || activeApprovalTab === "cancellations";
+      const approvalHistoryTask = needsLeaveHistory ? (isAdmin ? allLeaveRecords() : leaveApprovalHistory()).then(result => { history = result.requests; updateLeave(); }).catch(fail) : Promise.resolve();
       tasks.push(approvalQueueTask, approvalHistoryTask);
       void Promise.all([approvalQueueTask, approvalHistoryTask]).then(() => { approvalsReady = true; updateLeave(); updateLoading(); });
       if (canReviewApprovals) {
         compTasks.push(compApprovalQueue().then(result => { compQueue = result.requests; updateComp(); }).catch(fail));
-        compTasks.push(compApprovalHistory().then(result => { compHistory = result.requests; updateComp(); }).catch(fail));
+        if (approvalHistoryOpen || (activeApprovalTab === "comp-off" && compApprovalTab === "history")) {
+          compTasks.push(compApprovalHistory().then(result => { compHistory = result.requests; updateComp(); }).catch(fail));
+        }
       }
     }
     void Promise.all(compTasks).then(() => { if (current) setCompLoading(false); });
     void Promise.all(tasks);
     return () => { current = false; };
-  }, [backendRefresh, isAdmin, canReviewApprovals, pageActive, view, setLeaveRequests]);
+  }, [backendRefresh, refreshRevision, isAdmin, canReviewApprovals, pageActive, view, approvalHistoryOpen, activeApprovalTab, compApprovalTab, setLeaveRequests]);
   useEffect(() => {
     if (!pageActive || view !== "leave" || activeTab !== "team") return;
     let current = true;
     leaveAwayToday().then(result => { if (current) setAwayToday(result.people.map(person => ({ ...person, designation: person.designation === "Leadership Team" ? "Leadership Team" : person.designation === "Manager" ? "Manager" : "Employee", initials: person.employee.trim().slice(0, 2).toUpperCase() }))); }).catch(error => { if (current) setBackendError(error instanceof Error ? error.message : "Unable to load people on leave."); });
     return () => { current = false; };
-  }, [pageActive, view, activeTab, backendRefresh]);
+  }, [pageActive, view, activeTab, backendRefresh, refreshRevision]);
   const canViewLeaveHistory = isAdmin || role === "manager" || role === "leadership";
   useEffect(() => {
     if (!pageActive || !leaveHistoryOpen || !canViewLeaveHistory || !leaveHistoryDate) return;
@@ -450,6 +497,17 @@ export function LeavePage({ holidaysIntent = 0, attendanceReviewing = false, can
   const annualBalance = backendBalances?.["Paid leave"]?.available ?? 0;
   const compBalance = backendBalances?.["Comp-off"]?.available ?? 0;
   const ownRequests = leaveRequests.filter(item => item.employee === currentUser);
+  const overlap = requestWorkDates.flatMap(date => {
+    const selection = leaveDayParts[date];
+    const part = selection?.portion === "half" ? selection.half : "full";
+    const existing = ownRequests.find(request => {
+      if (request.kind !== "leave" || !["Awaiting approval", "Approved"].includes(request.status)) return false;
+      const parts = request.dayParts ?? {};
+      const booked = parts[date] ?? (Object.keys(parts).length === 0 && request.startDate <= date && date <= request.endDate ? "full" : undefined);
+      return Boolean(booked && (part === "full" || booked === "full" || booked === part || booked === `quarter_${part}`));
+    });
+    return existing ? [{ date, status: existing.status }] : [];
+  });
   const festiveLeaveCount = assignedLeavePolicy.festiveLeave ?? (currentWorker.country === "India" ? festiveLeaveCounts.india : festiveLeaveCounts.uk);
   const festiveLeaveUsed = ownRequests.filter(item => item.kind === "leave" && item.leaveType === "Festive leave" && item.status !== "Rejected" && item.status !== "Cancelled" && item.status !== "Withdrawn" && item.startDate.startsWith(today.slice(0, 4))).reduce((sum, item) => sum + item.days, 0);
   const festiveLeaveBalance = backendBalances?.["Festive leave"]?.available ?? 0;
@@ -495,15 +553,17 @@ export function LeavePage({ holidaysIntent = 0, attendanceReviewing = false, can
 
   async function submitLeave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (overlap.length) return;
     setLeaveError("");
     if (startDate && startDate < leaveToday) { setLeaveError("Leave must start today or on a future date."); return; }
     if (startDate && endDate && endDate < startDate) { setLeaveError("End date must be on or after the start date."); return; }
     if (resolutionDate && !requestWorkDates.includes(resolutionDate)) { setLeaveError("Include the missed workday in your leave request to resolve it."); return; }
+    if (requestDays > 3 && !leaveScreenshots.length) { setLeaveError("Upload a document for leave longer than three working days."); return; }
     if (leaveSubmitting) return;
     setLeaveSubmitting(true);
     try {
       const day_parts = Object.fromEntries(Object.entries(leaveDayParts).filter(([day]) => requestWorkDates.includes(day)).map(([day, value]) => [day, value.portion === "full" ? "full" : value.half]));
-      const screenshot_keys = await uploadLeaveScreenshots(leaveScreenshots);
+      const screenshot_keys = await uploadLeaveScreenshots(leaveScreenshots, true);
       await submitLeaveRequest({ leave_type: leaveType, start_date: startDate, end_date: endDate, reason: leaveNotes.trim(), day_parts, screenshot_keys });
       setNotice("Leave request submitted for approval.");
       setStartDate(""); setEndDate(""); setLeaveNotes(""); setLeaveScreenshots([]); setLeaveDayParts({});
@@ -523,24 +583,24 @@ export function LeavePage({ holidaysIntent = 0, attendanceReviewing = false, can
 
   async function approveLeave(id: string) {
     const request = leaveRequests.find(item => item.id === id);
-    if (!request?.userId || !request.requestId) return;
+    if (!request?.userId || !request.requestId || decisionBusy.includes(id)) return;
     try {
-      setDecisionBusy(true);
+      setDecisionBusy(current => [...current, id]);
       const result = await decideLeaveRequest(request.userId, request.requestId, "approve");
       setLeaveRequests(current => current.map(item => item.id === id ? leaveFromApi(result.request, item.employee === currentUser) : item));
       setNotice(result.request.status === "Approved" ? "Leave approved." : "Your approval was recorded. The request is still pending."); setBackendRefresh(value => value + 1);
-    } catch (error) { setBackendError(error instanceof Error ? error.message : "Unable to approve leave."); } finally { setDecisionBusy(false); }
+    } catch (error) { setBackendError(error instanceof Error ? error.message : "Unable to approve leave."); } finally { setDecisionBusy(current => current.filter(item => item !== id)); }
   }
 
   async function rejectLeave(id: string, reason: string) {
     const request = leaveRequests.find(item => item.id === id);
-    if (!request?.userId || !request.requestId) return;
+    if (!request?.userId || !request.requestId || decisionBusy.includes(id)) return;
     try {
-      setDecisionBusy(true);
+      setDecisionBusy(current => [...current, id]);
       await decideLeaveRequest(request.userId, request.requestId, "reject", reason);
       setRejectingLeaveId(""); setLeaveRejectionReason(""); setLeaveRejectionError(""); setViewedLeaveId("");
       setNotice("Leave request rejected."); setBackendRefresh(value => value + 1);
-    } catch (error) { setLeaveRejectionError(error instanceof Error ? error.message : "Unable to reject leave."); } finally { setDecisionBusy(false); }
+    } catch (error) { setLeaveRejectionError(error instanceof Error ? error.message : "Unable to reject leave."); } finally { setDecisionBusy(current => current.filter(item => item !== id)); }
   }
 
   function openLeaveRejection(id: string) {
@@ -588,9 +648,9 @@ export function LeavePage({ holidaysIntent = 0, attendanceReviewing = false, can
     const tab = window.open("", "_blank");
     try {
       const result = await userApi<{ url: string }>(`/leave/requests/${encodeURIComponent(request.userId)}/${encodeURIComponent(request.requestId)}/screenshots/${index}`);
-      if (!tab) throw new Error("Allow pop-ups to view the screenshot.");
+      if (!tab) throw new Error("Allow pop-ups to view the document.");
       tab.opener = null; tab.location.href = result.url;
-    } catch (error) { tab?.close(); setBackendError(error instanceof Error ? error.message : "Unable to open screenshot."); }
+    } catch (error) { tab?.close(); setBackendError(error instanceof Error ? error.message : "Unable to open document."); }
   }
 
   async function viewCompScreenshot(request: CompRequest, index: number) {
@@ -605,25 +665,25 @@ export function LeavePage({ holidaysIntent = 0, attendanceReviewing = false, can
 
   async function approveCompRequest(id: string) {
     const request = compRequests.find(item => item.id === id);
-    if (!request?.userId || !request.requestId || compBusy) return;
-    setCompBusy(true);
+    if (!request?.userId || !request.requestId || compDecisionBusy.includes(id)) return;
+    setCompDecisionBusy(current => [...current, id]);
     try {
       await decideCompRequest(request.userId, request.requestId, "approve");
       setNotice("Comp-off decision saved."); setValidatingId(""); setValidationError("");
       setBackendRefresh(value => value + 1);
-    } catch (error) { const message = error instanceof Error ? error.message : "Unable to approve comp-off."; if (validatingId === id) setValidationError(message); else setBackendError(message); } finally { setCompBusy(false); }
+    } catch (error) { const message = error instanceof Error ? error.message : "Unable to approve comp-off."; if (validatingId === id) setValidationError(message); else setBackendError(message); } finally { setCompDecisionBusy(current => current.filter(item => item !== id)); }
   }
 
   async function rejectComp(id: string) {
     const request = compRequests.find(item => item.id === id);
-    if (!request?.userId || !request.requestId || compBusy) return;
+    if (!request?.userId || !request.requestId || compDecisionBusy.includes(id)) return;
     const reason = window.prompt("Enter a reason for rejection:");
     if (!reason?.trim()) return;
-    setCompBusy(true);
+    setCompDecisionBusy(current => [...current, id]);
     try {
       await decideCompRequest(request.userId, request.requestId, "reject", reason.trim());
       setNotice("Comp-off request rejected."); setValidatingId(""); setBackendRefresh(value => value + 1);
-    } catch (error) { const message = error instanceof Error ? error.message : "Unable to reject comp-off."; if (validatingId === id) setValidationError(message); else setBackendError(message); } finally { setCompBusy(false); }
+    } catch (error) { const message = error instanceof Error ? error.message : "Unable to reject comp-off."; if (validatingId === id) setValidationError(message); else setBackendError(message); } finally { setCompDecisionBusy(current => current.filter(item => item !== id)); }
   }
 
   const compQueue = assignedComp;
@@ -655,12 +715,13 @@ export function LeavePage({ holidaysIntent = 0, attendanceReviewing = false, can
           <label className="leave-field"><span>Leave type</span><input value={viewedLeave.leaveType} readOnly /></label>
           <div className="leave-date-fields"><label className="leave-field"><span>Start date</span><input value={formatDate(viewedLeave.startDate)} readOnly /></label><label className="leave-field"><span>End date</span><input value={formatDate(viewedLeave.endDate)} readOnly /></label></div>
           <section className="leave-day-details" aria-label="Requested days"><div className="leave-day-details-heading"><strong>Day selection</strong></div>{parts.length ? parts.map(([day, part]) => { const period = viewedLeave.dayPeriods?.[day]; const times = period ? `${formatTime12(period.start_time)}–${formatTime12(period.end_time)}` : ""; return <div className="leave-day-detail-row" key={day}><time>{formatDate(day)}</time><span>{partLabel(part)}{times ? ` · ${times}` : ""}</span></div>; }) : <p>Day selections are unavailable for this request.</p>}<div className="leave-day-detail-total"><span>Total requested</span><strong>{formatDays(viewedLeave.days)}</strong></div></section>
-          <label className="leave-field leave-field-wide"><span>Reason for leave</span><textarea rows={3} value={viewedLeave.reason} readOnly /></label>{(viewedLeave.screenshotCount ?? 0) > 0 && <div className="leave-field leave-field-wide"><span>Screenshots</span><div>{Array.from({ length: viewedLeave.screenshotCount ?? 0 }, (_, index) => <button key={index} className="button button-secondary" type="button" onClick={() => void viewLeaveScreenshot(viewedLeave, index)}>View screenshot {index + 1}</button>)}</div></div>}
-          {rejectingLeaveId === viewedLeave.id && <form className="leave-request-form leave-field-wide" onSubmit={event => { event.preventDefault(); if (!leaveRejectionReason.trim()) { setLeaveRejectionError("Enter a reason for rejecting this request."); return; } void rejectLeave(viewedLeave.id, leaveRejectionReason); }}><label className="leave-field leave-field-wide"><span>Reason for rejection</span><textarea rows={3} value={leaveRejectionReason} onChange={event => { setLeaveRejectionReason(event.target.value); setLeaveRejectionError(""); }} required /></label>{leaveRejectionError && <p className="leave-form-error" role="alert">{leaveRejectionError}</p>}<footer className="leave-form-actions"><button type="button" className="button button-secondary" onClick={() => setRejectingLeaveId("")}>Cancel</button><button type="submit" className="button button-primary" disabled={decisionBusy}>Confirm rejection</button></footer></form>}
-          {rejectingLeaveId !== viewedLeave.id && (canReview || viewedLeave.canCancel) && <footer className="leave-form-actions">{viewedLeave.canCancel && <button type="button" className="button button-secondary" disabled={decisionBusy} onClick={() => void requestCancellation(viewedLeave)}>Cancel leave</button>}{canReview && <><button type="button" className="button button-secondary" disabled={decisionBusy} onClick={() => openLeaveRejection(viewedLeave.id)}>Reject</button></>}</footer>}
+          <label className="leave-field leave-field-wide"><span>Reason for leave</span><textarea rows={3} value={viewedLeave.reason} readOnly /></label>{(viewedLeave.screenshotCount ?? 0) > 0 && <div className="leave-field leave-field-wide"><span>Documents</span><div>{Array.from({ length: viewedLeave.screenshotCount ?? 0 }, (_, index) => <button key={index} className="button button-secondary" type="button" onClick={() => void viewLeaveScreenshot(viewedLeave, index)}>View document {index + 1}</button>)}</div></div>}
+          {rejectingLeaveId === viewedLeave.id && <form className="leave-request-form leave-field-wide" onSubmit={event => { event.preventDefault(); if (!leaveRejectionReason.trim()) { setLeaveRejectionError("Enter a reason for rejecting this request."); return; } void rejectLeave(viewedLeave.id, leaveRejectionReason); }}><label className="leave-field leave-field-wide"><span>Reason for rejection</span><textarea rows={3} value={leaveRejectionReason} onChange={event => { setLeaveRejectionReason(event.target.value); setLeaveRejectionError(""); }} required /></label>{leaveRejectionError && <p className="leave-form-error" role="alert">{leaveRejectionError}</p>}<footer className="leave-form-actions"><button type="button" className="button button-secondary" onClick={() => setRejectingLeaveId("")}>Cancel</button><button type="submit" className="button button-primary" disabled={decisionBusy.includes(viewedLeave.id)}>Confirm rejection</button></footer></form>}
+          {rejectingLeaveId !== viewedLeave.id && (canReview || viewedLeave.canCancel) && <footer className="leave-form-actions">{viewedLeave.canCancel && <button type="button" className="button button-secondary" disabled={decisionBusy.includes(viewedLeave.id)} onClick={() => void requestCancellation(viewedLeave)}>Cancel leave</button>}{canReview && <><button type="button" className="button button-secondary" disabled={decisionBusy.includes(viewedLeave.id)} onClick={() => openLeaveRejection(viewedLeave.id)}>Reject</button></>}</footer>}
+          {rejectingLeaveId !== viewedLeave.id && role === "super-admin" && canReview && !viewedLeave.approvalDetails?.some(approver => approver.isCurrentUser && !approver.approved) && <button type="button" className="button button-primary" disabled={decisionBusy.includes(viewedLeave.id)} onClick={() => void approveLeave(viewedLeave.id)}>Approve request</button>}
         </div>
       </section>
-      <aside className="leave-review-sidebar" aria-labelledby="approval-status-title"><h2 id="approval-status-title">Approval status</h2>{viewedLeave.approvalDetails?.length ? viewedLeave.approvalDetails.map((approver, index) => <div className="leave-review-approver" key={index}><strong>{approver.name}</strong><span className={`leave-status ${approver.approved ? "status-approved" : "status-pending"}`}>{approver.approved ? "Approved" : "Not approved"}</span>{approver.isCurrentUser && canReview && !approver.approved && <button type="button" className="button button-primary" disabled={decisionBusy} onClick={() => void approveLeave(viewedLeave.id)}>{decisionBusy ? "Saving…" : "Approve"}</button>}</div>) : <p>Approval details are unavailable. Update the backend and try again.</p>}</aside></div>
+      <aside className="leave-review-sidebar" aria-labelledby="approval-status-title"><h2 id="approval-status-title">Approval status</h2>{viewedLeave.superAdminApproved && <p>Approved by {viewedLeave.superAdminApprovedBy || "Super Admin"}</p>}{viewedLeave.approvalDetails?.length ? viewedLeave.approvalDetails.map((approver, index) => <div className="leave-review-approver" key={index}><strong>{approver.name}</strong><span className={`leave-status ${approver.approved ? "status-approved" : "status-pending"}`}>{approver.approved ? "Approved" : viewedLeave.superAdminApproved ? "Not required" : "Not approved"}</span>{approver.approvedBy && <small>Approved by {approver.approvedBy}</small>}{approver.isCurrentUser && canReview && !approver.approved && <button type="button" className="button button-primary" disabled={decisionBusy.includes(viewedLeave.id)} onClick={() => void approveLeave(viewedLeave.id)}>{decisionBusy.includes(viewedLeave.id) ? "Saving…" : "Approve"}</button>}</div>) : <p>Approval details are unavailable. Update the backend and try again.</p>}</aside></div>
     </section>;
   }
 
@@ -695,9 +756,10 @@ export function LeavePage({ holidaysIntent = 0, attendanceReviewing = false, can
             <div className="leave-date-fields"><label className="leave-field"><span>Start date</span><DateInput value={startDate} min={leaveToday} aria-invalid={Boolean(startDate && startDate < leaveToday)} aria-describedby={startDate && startDate < leaveToday ? "leave-start-error" : undefined} onChange={value => { setStartDate(value); setLeaveError(""); }} required />{startDate && startDate < leaveToday && <small id="leave-start-error" className="leave-form-error" role="alert">Leave must start today or on a future date.</small>}</label><label className="leave-field"><span>End date</span><DateInput id="leave-end-date" value={endDate} min={startDate && startDate > leaveToday ? startDate : leaveToday} aria-invalid={Boolean(startDate && endDate && endDate < startDate)} aria-describedby={startDate && endDate && endDate < startDate ? "leave-date-error" : undefined} onChange={value => { setEndDate(value); setLeaveError(""); }} required />{startDate && endDate && endDate < startDate && <small id="leave-date-error" className="leave-form-error" role="alert">End date must be on or after the start date.</small>}</label></div>
             {requestWorkDates.length > 0 && <section className="leave-day-details" aria-label="Choose full or half days"><div className="leave-day-details-heading"><strong>Day selection</strong><span>Choose a full or half day for each scheduled workday.</span></div>{requestWorkDates.map(date => { const selection = leaveDayParts[date] ?? { portion: "full" as const, half: "first" as const }; return <div className="leave-day-detail-row" key={date}><time>{formatDate(date, { weekday: "short", day: "2-digit", month: "short", year: "numeric" })}</time><label className="leave-field"><span>Day length</span><select value={selection.portion} onChange={event => setLeaveDayParts(current => ({ ...current, [date]: { ...selection, portion: event.target.value as LeaveDayPart["portion"] } }))}><option value="full">Full day</option><option value="half">Half day</option></select></label>{selection.portion !== "full" ? <label className="leave-field"><span>Time period</span><select value={selection.half} onChange={event => setLeaveDayParts(current => ({ ...current, [date]: { ...selection, half: event.target.value as LeaveDayPart["half"] } }))}><option value="first">First half · {firstHalfLabel}</option><option value="second">Second half · {secondHalfLabel}</option></select></label> : <span className="leave-day-part-empty" aria-hidden="true" />}</div>; })}<div className="leave-day-detail-total"><span>Total requested</span><strong>{formatDays(requestDays)}</strong></div></section>}
             {startDate && endDate && endDate >= startDate && requestWorkDates.length === 0 && <p className="leave-form-error" role="status">No scheduled workdays fall within the selected dates.</p>}
-            <label className="leave-field leave-field-wide"><span>Reason for leave</span><textarea rows={3} value={leaveNotes} onChange={event => setLeaveNotes(event.target.value)} placeholder="Add a reason for your leave request" /></label><label className="leave-field leave-field-wide"><span>Screenshots (optional)</span><input type="file" accept="image/png,image/jpeg" multiple onChange={event => setLeaveScreenshots(Array.from(event.target.files ?? []))} /><small>Up to 3 PNG or JPEG images, up to 10 MB each.</small></label><ScreenshotPreviews files={leaveScreenshots} />
+            {overlap.map(({ date, status }) => <p className="leave-form-error" role="status" key={date}>You already have {status === "Approved" ? "an approved" : "a pending"} leave request for {formatDate(date)}. Choose a different date or available half day.</p>)}
+            <label className="leave-field leave-field-wide"><span>Reason for leave</span><textarea rows={3} value={leaveNotes} onChange={event => setLeaveNotes(event.target.value)} placeholder="Add a reason for your leave request" /></label><label className="leave-field leave-field-wide"><span>Document {requestDays > 3 ? "(required)" : "(optional)"}</span><input type="file" accept="application/pdf,image/png,image/jpeg" multiple required={requestDays > 3} onChange={event => setLeaveScreenshots(Array.from(event.target.files ?? []))} /><small>Required for more than 3 working days. Up to 3 PDF, PNG or JPEG files, up to 10 MB each.</small></label><ScreenshotPreviews files={leaveScreenshots} label="Selected documents" />
             {leaveError && <p className="leave-form-error" role="alert">{leaveError}</p>}
-            <footer className="leave-form-actions"><button className="button button-secondary" type="button" onClick={() => { setApplyFormOpen(false); setStartDate(""); setEndDate(""); setLeaveNotes(""); setLeaveScreenshots([]); setLeaveDayParts({}); setLeaveError(""); }}>Cancel</button><button className="button button-primary" type="submit" disabled={leaveSubmitting || (isConsultant && !consultantCanTakeLeave)}>{leaveSubmitting ? "Submitting…" : "Submit leave request"}</button></footer>
+            <footer className="leave-form-actions"><button className="button button-secondary" type="button" onClick={() => { setApplyFormOpen(false); setStartDate(""); setEndDate(""); setLeaveNotes(""); setLeaveScreenshots([]); setLeaveDayParts({}); setLeaveError(""); }}>Cancel</button><button className="button button-primary" type="submit" disabled={leaveSubmitting || overlap.length > 0 || (isConsultant && !consultantCanTakeLeave)}>{leaveSubmitting ? "Submitting…" : "Submit leave request"}</button></footer>
           </form>
         </section>
         {balancePreviewOpen && <aside id="leave-balance-preview" className="leave-balance-preview" aria-labelledby="leave-preview-title" onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); setBalancePreviewOpen(false); document.getElementById("leave-end-date")?.focus(); } }}>
@@ -718,7 +780,7 @@ export function LeavePage({ holidaysIntent = 0, attendanceReviewing = false, can
           const cancellation = request.kind === "leave" && leaveRequests.find(item => item.kind === "cancellation" && item.originalRequestId === request.id && item.status === "Awaiting approval");
           const canCancel = request.kind === "leave" && request.status === "Awaiting approval" && !cancellation;
           const routeStatus = displayLeaveStatus(request.status);
-          return <tr key={request.id}><td><div className="leave-overview-request"><span className="leave-metric-icon"><Icon name="calendar" /></span><div><strong>{request.leaveType}</strong>{request.reason && <small>{request.reason}</small>}</div></div></td><td>{formatRange(request.startDate, request.endDate)}<small>{formatDays(request.days)}</small></td><td><span className={`leave-status status-${statusClass(request.status)}`}>{routeStatus}</span></td><td>{canCancel && <>{request.canCancel === false ? <span>Contact an admin to cancel</span> : <button type="button" className="leave-inline-action" onClick={() => void requestCancellation(request)}>Cancel leave</button>}</>}</td></tr>;
+          return <tr key={request.id}><td><div className="leave-overview-request"><span className="leave-metric-icon"><Icon name="calendar" /></span><div><strong>{request.leaveType}</strong>{request.reason && <small>{request.reason}</small>}</div></div></td><td>{formatBookedDates(request)}<small>{formatDays(request.days)}</small></td><td><span className={`leave-status status-${statusClass(request.status)}`}>{routeStatus}</span></td><td>{canCancel && <>{request.canCancel === false ? <span>Contact an admin to cancel</span> : <button type="button" className="leave-inline-action" onClick={() => void requestCancellation(request)}>Cancel leave</button>}</>}</td></tr>;
         })}</tbody></table></div> : <div className="leave-empty">{ownRequests.length ? "No leave requests match this status." : "You have no leave requests yet."}</div>}
       </section></div>
     </>}
@@ -767,14 +829,14 @@ export function LeavePage({ holidaysIntent = 0, attendanceReviewing = false, can
         {activeApprovalTab === "leave" && (leaveApprovalQueue.length ? <div className="approval-list">{leaveApprovalQueue.map(request => {
           return <article className="approval-inline-row approval-leave-row" key={request.id}>
             <button className="approval-summary-copy approval-leave-summary" type="button" aria-label={`View full leave request for ${request.employeeName || request.employee}`} onClick={() => { setBackendError(""); setViewedLeaveId(request.id); }}><span className="approval-leave-person"><span className="approval-kind">{request.leaveType}</span><strong>{request.employeeName || request.employee}</strong></span><span className="approval-leave-fact"><small>Dates</small><strong>{formatRange(request.startDate, request.endDate)}</strong></span><span className="approval-leave-fact"><small>Duration</small><strong>{formatDays(request.days)}</strong></span></button>
-            <div className="approval-inline-controls"><button className="button button-secondary" type="button" disabled={decisionBusy || !request.canDecide} title={!request.canDecide ? "Available when this request reaches your approval stage." : undefined} onClick={() => openLeaveRejection(request.id)}>Reject</button><button className="button button-primary" type="button" disabled={decisionBusy || !request.canDecide} title={!request.canDecide ? "Available when this request reaches your approval stage." : undefined} onClick={() => void approveLeave(request.id)}>{decisionBusy ? "Saving…" : "Approve"}</button></div>
+            <div className="approval-inline-controls"><button className="button button-secondary" type="button" disabled={decisionBusy.includes(request.id) || !request.canDecide} title={!request.canDecide ? "Available when this request reaches your approval stage." : undefined} onClick={() => openLeaveRejection(request.id)}>Reject</button><button className="button button-primary" type="button" disabled={decisionBusy.includes(request.id) || !request.canDecide} title={!request.canDecide ? "Available when this request reaches your approval stage." : undefined} onClick={() => void approveLeave(request.id)}>{decisionBusy.includes(request.id) ? "Saving…" : "Approve"}</button></div>
           </article>;
         })}</div> : <ApprovalEmpty title="No leave requests" description="There are no leave requests assigned to you right now." />)}
         {activeApprovalTab === "cancellations" && (cancellationQueue.length ? <div className="approval-list">{cancellationQueue.map(request => <article className="approval-inline-row approval-leave-row" key={request.id}><button className="approval-summary-copy approval-leave-summary" type="button" aria-label={`View full cancellation request for ${request.employeeName || request.employee}`} onClick={() => { setBackendError(""); setViewedLeaveId(request.id); }}><span className="approval-leave-person"><span className="approval-kind">Leave cancellation</span><strong>{request.employeeName || request.employee}</strong></span><span className="approval-leave-fact"><small>Dates</small><strong>{formatRange(request.startDate, request.endDate)}</strong></span><span className="approval-leave-fact"><small>Duration</small><strong>{formatDays(request.days)}</strong></span></button><div className="approval-inline-controls"><button className="button button-secondary" type="button" onClick={() => openLeaveRejection(request.id)}>Reject</button><button className="button button-primary" type="button" onClick={() => void approveLeave(request.id)}>Approve</button></div></article>)}</div> : <ApprovalEmpty title="No leave cancellations" description="There are no cancellation requests awaiting review." />)}
         {activeApprovalTab === "comp-off" && <><nav className="leave-tabs" aria-label="Comp-off approval sections">{([['requests', 'Requests'], ['history', 'Approval history']] as const).map(([tab, label]) => <button type="button" key={tab} className={compApprovalTab === tab ? "is-active" : ""} aria-current={compApprovalTab === tab ? "page" : undefined} onClick={() => { setCompApprovalTab(tab); setApprovalHistoryDate(""); }}>{label}{tab === "requests" && compQueue.length > 0 && <span className="leave-tab-count">{compQueue.length}</span>}</button>)}</nav>
         {compApprovalTab === "history" ? <ApprovalHistory id="comp-approval-history" tab="comp-off" date={approvalHistoryDate} onDateChange={setApprovalHistoryDate} requests={leaveRequests} compRequests={compRequests} currentUser={currentUser} isAdmin={isAdmin} canReviewComp={canReviewApprovals} onCancel={requestCancellation} onView={request => setViewedLeaveId(request.id)} onViewComp={request => { setValidationError(""); setValidatingId(request.id); }} /> : compLoading ? <p role="status">Loading comp-off requests…</p> : compQueue.length ? <div className="approval-list">{compQueue.map(request => <article className="approval-inline-row approval-leave-row" key={request.id}>
           <button className="approval-summary-copy approval-leave-summary approval-comp-summary" type="button" aria-label={`View full comp-off request for ${request.employeeName || request.employee}`} onClick={() => { setValidatingId(request.id); setValidationError(""); }}><span className="approval-leave-person"><small>Employee</small><strong>{request.employeeName || request.employee}</strong></span><span className="approval-leave-fact"><small>Work date</small><strong>{formatDate(request.actualDate || request.plannedDate)}</strong></span><span className="approval-leave-fact"><small>{request.kind === "report" ? "Hours worked" : "Hours planned"}</small><strong>{request.kind === "report" ? request.actualHours ?? "—" : request.plannedHours} {request.kind === "report" ? "worked" : "planned"}</strong></span><span className="approval-leave-fact"><small>Stage</small><strong><span className={`comp-stage-tag ${request.kind === "report" ? "is-validation" : "is-preapproval"}`}>{request.kind === "report" ? "Work validation" : "Pre-approval"}</span></strong></span></button>
-          <div className="approval-inline-controls"><button className="button button-secondary" type="button" disabled={compBusy || !request.canDecide} title={!request.canDecide ? "Available when this request reaches your approval stage." : undefined} onClick={() => void rejectComp(request.id)}>Reject</button><button className="button button-primary" type="button" disabled={compBusy || !request.canDecide} title={!request.canDecide ? "Available when this request reaches your approval stage." : undefined} onClick={() => void approveCompRequest(request.id)}>{compBusy ? "Saving…" : "Approve"}</button></div>
+          <div className="approval-inline-controls"><button className="button button-secondary" type="button" disabled={compDecisionBusy.includes(request.id) || !request.canDecide} title={!request.canDecide ? "Available when this request reaches your approval stage." : undefined} onClick={() => void rejectComp(request.id)}>Reject</button><button className="button button-primary" type="button" disabled={compDecisionBusy.includes(request.id) || !request.canDecide} title={!request.canDecide ? "Available when this request reaches your approval stage." : undefined} onClick={() => void approveCompRequest(request.id)}>{compDecisionBusy.includes(request.id) ? "Saving…" : "Approve"}</button></div>
         </article>)}</div> : <ApprovalEmpty title="No comp-off requests" description="There are no requests awaiting your action." />}</>}
         {activeApprovalTab === "comp-off" && compRequests.filter(request => request.id === validatingId).map(request => <Modal key={request.id} labelledBy="comp-review-title" className="app-modal-wide" onClose={() => { setValidatingId(""); setValidationError(""); }}>
           <div className="leave-review-layout"><section className="leave-panel leave-form-panel"><header className="leave-panel-heading"><div><h2 id="comp-review-title">{request.kind === "report" ? "Review completed work" : "Review pre-approval request"}</h2><p>Submitted by {request.employeeName || request.employee}</p></div><span className={`leave-status status-${statusClass(request.status)}`}>{request.status}</span></header>
@@ -786,9 +848,9 @@ export function LeavePage({ holidaysIntent = 0, attendanceReviewing = false, can
               <label className="leave-field leave-field-wide"><span>Reason for planned work</span><textarea rows={3} value={request.plannedNotes || "Not provided"} readOnly /></label>
               {request.kind === "report" && <><label className="leave-field leave-field-wide"><span>Work notes</span><textarea rows={3} value={request.notes || "Not provided"} readOnly /></label><p className="leave-field-wide">Credit after final approval: {request.actualHours == null ? "Unavailable" : formatDays(request.actualHours >= 8 ? 1 : request.actualHours >= 4 ? 0.5 : 0)}</p>{(request.screenshotCount ?? 0) > 0 && <div className="leave-field leave-field-wide"><span>Screenshots</span><div>{Array.from({ length: request.screenshotCount ?? 0 }, (_, index) => <button key={index} className="button button-secondary" type="button" onClick={() => void viewCompScreenshot(request, index)}>View screenshot {index + 1}</button>)}</div></div>}</>}
               {validationError && <p className="leave-form-error" role="alert">{validationError}</p>}
-              {request.canDecide && <footer className="leave-form-actions"><button className="button button-secondary" type="button" disabled={compBusy} onClick={() => void rejectComp(request.id)}>Reject</button>{!request.approvalDetails?.length && <button className="button button-primary" type="button" disabled={compBusy} onClick={() => void approveCompRequest(request.id)}>{compBusy ? "Saving…" : "Approve"}</button>}</footer>}
+              {request.canDecide && <footer className="leave-form-actions"><button className="button button-secondary" type="button" disabled={compDecisionBusy.includes(request.id)} onClick={() => void rejectComp(request.id)}>Reject</button>{(!request.approvalDetails?.length || (role === "super-admin" && !request.approvalDetails.some(approver => approver.isCurrentUser && !approver.approved))) && <button className="button button-primary" type="button" disabled={compDecisionBusy.includes(request.id)} onClick={() => void approveCompRequest(request.id)}>{compDecisionBusy.includes(request.id) ? "Saving…" : "Approve request"}</button>}</footer>}
             </div>
-          </section><aside className="leave-review-sidebar" aria-labelledby="comp-approval-status-title"><h2 id="comp-approval-status-title">Approval status</h2>{request.approvalDetails?.length ? request.approvalDetails.map((approver, index) => <div className="leave-review-approver" key={index}><strong>{approver.name}</strong><span className={`leave-status ${approver.approved ? "status-approved" : "status-pending"}`}>{approver.approved ? "Approved" : "Not approved"}</span>{approver.isCurrentUser && request.canDecide && !approver.approved && <button type="button" className="button button-primary" disabled={compBusy} onClick={() => void approveCompRequest(request.id)}>{compBusy ? "Saving…" : "Approve"}</button>}</div>) : <p>Approval details are unavailable. Update the backend and try again.</p>}</aside></div>
+          </section><aside className="leave-review-sidebar" aria-labelledby="comp-approval-status-title"><h2 id="comp-approval-status-title">Approval status</h2>{request.superAdminApproved && <p>Approved by {request.superAdminApprovedBy || "Super Admin"}</p>}{request.approvalDetails?.length ? request.approvalDetails.map((approver, index) => <div className="leave-review-approver" key={index}><strong>{approver.name}</strong><span className={`leave-status ${approver.approved ? "status-approved" : "status-pending"}`}>{approver.approved ? "Approved" : request.superAdminApproved ? "Not required" : "Not approved"}</span>{approver.approvedBy && <small>Approved by {approver.approvedBy}</small>}{approver.isCurrentUser && request.canDecide && !approver.approved && <button type="button" className="button button-primary" disabled={compDecisionBusy.includes(request.id)} onClick={() => void approveCompRequest(request.id)}>{compDecisionBusy.includes(request.id) ? "Saving…" : "Approve"}</button>}</div>) : <p>Approval details are unavailable. Update the backend and try again.</p>}</aside></div>
         </Modal>)}
         </>}
       </section>}
@@ -806,13 +868,21 @@ function ApprovalEmpty({ title, description }: { title: string; description: str
 }
 
 function ApprovalHistory({ id, tab, date, onDateChange, requests, compRequests, currentUser, isAdmin, canReviewComp, onCancel, onView, onViewComp }: { id: string; tab: ApprovalTab; date: string; onDateChange: (date: string) => void; requests: LeaveRequest[]; compRequests: CompRequest[]; currentUser: string; isAdmin: boolean; canReviewComp: boolean; onCancel: (request: LeaveRequest) => void; onView: (request: LeaveRequest) => void; onViewComp: (request: CompRequest) => void }) {
-  const selectedLeaveRequests = requests.filter(request => request.kind === (tab === "cancellations" ? "cancellation" : "leave") && (isAdmin || request.employee !== currentUser || request.approvalDetails?.some(approver => approver.isCurrentUser && approver.approved)) && (!date || request.startDate === date));
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [date, tab]);
+  const selectedLeaveRequests = requests.filter(request => request.kind === (tab === "cancellations" ? "cancellation" : "leave") && (isAdmin || request.employee !== currentUser || request.approvalDetails?.some(approver => approver.approvedByCurrentUser ?? (approver.isCurrentUser && approver.approved))) && (!date || request.startDate === date));
   const selectedCompRequests = compRequests.filter(request => canReviewComp && (!date || (request.kind === "report" ? request.actualDate || request.plannedDate : request.plannedDate) === date));
   const count = tab === "comp-off" ? selectedCompRequests.length : selectedLeaveRequests.length;
+  const pageCount = Math.max(1, Math.ceil(count / 10));
+  const currentPage = Math.min(page, pageCount);
+  const offset = (currentPage - 1) * 10;
+  const leavePage = selectedLeaveRequests.slice(offset, offset + 10);
+  const compPage = selectedCompRequests.slice(offset, offset + 10);
   const categoryLabel = tab === "leave" ? "Leave requests" : tab === "cancellations" ? "Leave cancellations" : "Comp-off requests";
 
-  return <section className="approval-history-panel" id={id} aria-label={`${categoryLabel} approval history`}><header><div><h3 id="approval-history-title">Approval history</h3><p>{count} {count === 1 ? "record" : "records"}{date ? ` for ${formatDate(date)}` : " · all dates"}</p></div><label className="leave-field approval-history-date"><span>{tab === "comp-off" ? "Work date" : "Leave date"}</span><DateInput aria-label={`Filter ${categoryLabel.toLowerCase()} history by date`} value={date} onChange={value => onDateChange(value)} /></label></header>
-    <div className="approval-history-list">{tab === "comp-off" ? selectedCompRequests.length ? selectedCompRequests.map(request => <article className="approval-history-row" key={request.id}><div><strong>{request.employeeName || request.employee} · {request.kind === "prebooking" ? "Comp-off pre-approval" : "Comp-off work validation"}</strong><span>{formatDate(request.kind === "report" ? request.actualDate || request.plannedDate : request.plannedDate)} · {request.kind === "prebooking" ? `${request.plannedHours} hours planned` : `${request.actualHours} hours reported`}</span></div><span className={`leave-status status-${statusClass(request.approvedByCurrentUser ? "Approved" : request.status)}`} title={request.approvedByCurrentUser && (request.status === "Awaiting approval" || request.status === "Pending validation") ? "Your approval is recorded; the request still awaits another decision." : undefined}>{request.approvedByCurrentUser ? "Approved" : request.status}</span><button type="button" className="button button-secondary" onClick={() => onViewComp(request)}>View request</button></article>) : <div className="leave-empty">No comp-off history matches this date.</div> : selectedLeaveRequests.length ? selectedLeaveRequests.map(request => { const approvalStatus = request.approvalDetails?.some(approver => approver.isCurrentUser && approver.approved) ? "Approved" : displayLeaveStatus(request.status); return <article className="approval-history-row" key={request.id}><div><strong>{request.employeeName || request.employee} · {request.leaveType}</strong><span>{formatRange(request.startDate, request.endDate)} · {formatDays(request.days)}</span></div><span className={`leave-status status-${statusClass(approvalStatus)}`} title={approvalStatus === "Approved" && request.status === "Awaiting approval" ? "Your approval is recorded; the request is still pending." : undefined}>{approvalStatus}</span><button type="button" className="button button-secondary" onClick={() => onView(request)}>View leave</button></article>; }) : <div className="leave-empty">No leave history matches this date.</div>}</div>
+  return <section className="approval-history-panel" id={id} aria-label={`${categoryLabel} approval history`}><header><div><h3 id="approval-history-title">Approval history</h3><p>{count} {count === 1 ? "record" : "records"}{date ? ` for ${formatDate(date)}` : " · all dates"}</p></div><div className="approval-history-date-filter"><div className="approval-history-date-heading"><span>Date</span>{date && <button type="button" className="approval-history-clear" onClick={() => onDateChange("")}>Clear</button>}</div><DateInput aria-label={`Filter ${categoryLabel.toLowerCase()} history by date`} value={date} onChange={onDateChange} /></div></header>
+    <div className="approval-history-list">{tab === "comp-off" ? selectedCompRequests.length ? compPage.map(request => <article className="approval-history-row" key={request.id}><div><strong>{request.employeeName || request.employee} · {request.kind === "prebooking" ? "Comp-off pre-approval" : "Comp-off work validation"}</strong><span>{formatDate(request.kind === "report" ? request.actualDate || request.plannedDate : request.plannedDate)} · {request.kind === "prebooking" ? `${request.plannedHours} hours planned` : `${request.actualHours} hours reported`}</span></div><span className={`leave-status status-${statusClass(request.approvedByCurrentUser ? "Approved" : request.status)}`} title={request.approvedByCurrentUser && (request.status === "Awaiting approval" || request.status === "Pending validation") ? "Your approval is recorded; the request still awaits another decision." : undefined}>{request.approvedByCurrentUser ? "Approved" : request.status}</span><button type="button" className="button button-secondary" onClick={() => onViewComp(request)}>View request</button></article>) : <div className="leave-empty">No comp-off history matches this date.</div> : selectedLeaveRequests.length ? leavePage.map(request => { const approvalStatus = request.approvalDetails?.some(approver => approver.approvedByCurrentUser ?? (approver.isCurrentUser && approver.approved)) ? "Approved" : displayLeaveStatus(request.status); return <article className="approval-history-row" key={request.id}><div><strong>{request.employeeName || request.employee} · {request.leaveType}</strong><span>{formatRange(request.startDate, request.endDate)} · {formatDays(request.days)}</span></div><span className={`leave-status status-${statusClass(approvalStatus)}`} title={approvalStatus === "Approved" && request.status === "Awaiting approval" ? "Your approval is recorded; the request is still pending." : undefined}>{approvalStatus}</span><button type="button" className="button button-secondary" onClick={() => onView(request)}>View leave</button></article>; }) : <div className="leave-empty">No leave history matches this date.</div>}</div>
+    {count > 10 && <div className="people-pagination approval-history-pagination"><span>Showing {offset + 1}–{Math.min(offset + 10, count)} of {count} records</span><nav aria-label="Approval history pages"><button type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</button><span aria-live="polite">Page {currentPage} of {pageCount}</span><button type="button" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</button></nav></div>}
   </section>;
 }
 

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { fetchAuthSession, signOut } from "aws-amplify/auth";
 import "@/features/auth/config";
 import { AppShell } from "@/components/app-shell";
+import { clearUserApiCache } from "@/lib/user-api";
 import type { PreviewRole } from "@/features/dashboard/dashboard";
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL || "https://v1hm5wpr64.execute-api.ap-south-1.amazonaws.com/dev";
@@ -58,5 +59,5 @@ export default function HomePage() {
     return () => { active = false; controller.abort(); };
   }, [router, attempt]);
   if (account) return <AppShell role={account.role} accountName={account.name} designation={account.designation} />;
-  return <main className="login-page" aria-live="polite">{error ? <div><p>{error}</p><button className="button button-primary" onClick={() => setAttempt(value => value + 1)}>Try again</button><button className="button button-secondary" onClick={async () => { await signOut(); router.replace("/login"); }}>Sign out</button></div> : "Checking your session…"}</main>;
+  return <main className="login-page" aria-live="polite">{error ? <div><p>{error}</p><button className="button button-primary" onClick={() => setAttempt(value => value + 1)}>Try again</button><button className="button button-secondary" onClick={async () => { await signOut(); clearUserApiCache(); router.replace("/login"); }}>Sign out</button></div> : "Checking your session…"}</main>;
 }

@@ -2,9 +2,69 @@ import { fetchAuthSession } from "aws-amplify/auth";
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL || "https://v1hm5wpr64.execute-api.ap-south-1.amazonaws.com/dev";
 
+// Per-tab, per-session cache. Other users' changes are seen on the next read
+// after the short lifetime expires; no data is persisted to browser storage.
+const inFlightReads = new Map<string, Promise<unknown>>();
+const cachedReads = new Map<string, { value: unknown; expires: number }>();
+const cachedPaths = new Set([
+  "/settings/holidays", "/user/list-users", "/leave/balances", "/leave/requests",
+  "/leave/records", "/leave/away-today", "/leave/comp-off", "/approvals/leave",
+  "/approvals/leave/history", "/approvals/comp-off", "/approvals/comp-off/history",
+  "/attendance/records", "/attendance/corrections",
+]);
+function cacheLifetime(path: string) {
+  return path.split("?")[0] === "/settings/holidays" ? 60_000 : 10_000;
+}
+let cacheToken = "";
+let cacheGeneration = 0;
+let activeWrites = 0;
+
+export function clearUserApiCache() {
+  cacheGeneration++;
+  inFlightReads.clear();
+  cachedReads.clear();
+}
+
 export async function userApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = (await fetchAuthSession()).tokens?.idToken?.toString();
-  if (!token) throw new Error("Your session has expired. Please sign in again.");
+  if (!token) { cacheToken = ""; clearUserApiCache(); throw new Error("Your session has expired. Please sign in again."); }
+  if (cacheToken !== token) { clearUserApiCache(); cacheToken = token; }
+  const method = (init.method || "GET").toUpperCase();
+  const write = method !== "GET" && method !== "HEAD";
+  const shareable = method === "GET" && !init.signal && !init.headers && (!init.cache || init.cache === "default") && !init.body && activeWrites === 0;
+  const cacheable = shareable && (cachedPaths.has(path.split("?")[0]) || path.startsWith("/reports/"));
+  if (write) { activeWrites++; clearUserApiCache(); }
+  const generation = cacheGeneration;
+  if (cacheable) {
+    const cached = cachedReads.get(path);
+    if (cached && cached.expires > Date.now()) return structuredClone(cached.value) as T;
+    cachedReads.delete(path);
+  }
+  if (shareable) {
+    const pending = inFlightReads.get(path);
+    if (pending) return structuredClone(await pending) as T;
+  }
+  const request = performUserApi<T>(path, init, token);
+  if (shareable) inFlightReads.set(path, request);
+  let succeeded = false;
+  try {
+    const value = await request;
+    succeeded = true;
+    if (cacheable && generation === cacheGeneration && activeWrites === 0) {
+      if (cachedReads.size >= 100) cachedReads.delete(cachedReads.keys().next().value!);
+      cachedReads.set(path, { value: structuredClone(value), expires: Date.now() + cacheLifetime(path) });
+    }
+    return value;
+  } finally {
+    if (write) {
+      activeWrites--; clearUserApiCache();
+      if (succeeded && typeof window !== "undefined") window.dispatchEvent(new CustomEvent("ryte:data-changed", { detail: path }));
+    }
+    if (inFlightReads.get(path) === request) inFlightReads.delete(path);
+  }
+}
+
+async function performUserApi<T>(path: string, init: RequestInit, token: string): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${token}`);
   if (init.body) headers.set("Content-Type", "application/json");

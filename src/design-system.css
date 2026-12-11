@@ -623,6 +623,21 @@ button, input, select, textarea { font-family: inherit; }
 .people-identity-facts { display:grid; grid-template-columns:repeat(2,minmax(120px,1fr)); gap:16px 28px; margin:0; padding-left:25px; border-left:1px solid var(--border); }
 .people-identity-facts dt { color:var(--muted); font-size:12px; }
 .people-identity-facts dd { margin:4px 0 0; color:var(--ink); font-size:14px; font-weight:700; overflow-wrap:anywhere; }
+.profile-completion { display:flex; align-items:center; gap:10px; flex:none; }
+.profile-completion > div:last-child { display:grid; gap:4px; }
+.profile-completion > div:last-child strong { color:var(--ink); font-size:12px; }
+.profile-completion > div:last-child span { color:var(--muted); font-size:11px; white-space:nowrap; }
+.profile-completion-ring { position:relative; display:grid; place-items:center; width:58px; height:58px; flex:none; }
+.profile-completion-ring svg { position:absolute; inset:0; width:100%; height:100%; transform:rotate(-90deg); }
+.profile-completion-ring circle { fill:none; stroke-width:3; }
+.profile-completion-track { stroke:#eeeae3; }
+.profile-completion-progress { stroke:#d97810; stroke-linecap:round; }
+.profile-completion-ring strong { color:var(--ink); font-size:12px; font-variant-numeric:tabular-nums; }
+.avatar, .person-avatar { overflow:hidden; }
+.avatar img, .person-avatar img { display:block; width:100%; height:100%; object-fit:cover; }
+.phone-input { display:flex; align-items:stretch; width:100%; min-width:0; }
+.phone-input .phone-prefix { display:flex; align-items:center; padding:0 12px; border:1px solid #dcd9e0; border-right:0; border-radius:7px 0 0 7px; background:#f5f5ee; color:#302b36; font-size:13px; }
+.phone-input input { flex:1; min-width:0; border-radius:0 7px 7px 0 !important; }
 .people-detail-nav { display:flex; gap:4px; overflow-x:auto; padding:4px; margin-bottom:20px; border:1px solid var(--border); border-radius:12px; background:#fff; }
 .people-detail-nav a { flex:none; padding:12px 16px; border-radius:8px; color:var(--ink); font-size:13px; font-weight:650; text-decoration:none; }
 .people-detail-nav a:first-child { background:#202033; color:#fff; }
@@ -636,6 +651,16 @@ button, input, select, textarea { font-family: inherit; }
 .people-detail-nav a:first-child { background:transparent; color:var(--ink); }
 .people-detail-nav a[aria-current=location] { background:#202033; color:#fff; }
 .people-detail-nav a[aria-current=location]:hover { background:#202033; color:#fff; }
+.my-profile-nav .button { flex:none; min-height:42px; border:0; background:transparent; color:var(--ink); font-size:13px; }
+.my-profile-nav .button:hover { background:#fff0df; }
+.my-profile-nav .button[aria-current=page] { background:#202033; color:#fff; }
+.my-profile-avatar { padding:0; border:0; cursor:pointer; }
+.my-profile-avatar:focus-visible { outline:3px solid var(--focus); outline-offset:3px; }
+.my-profile-photo-dialog { width:min(460px, calc(100% - 32px)); max-height:calc(100dvh - 32px); padding:24px; border:1px solid var(--border); border-radius:14px; color:var(--ink); background:#fff; }
+.my-profile-photo-dialog::backdrop { background:rgb(16 16 33 / 55%); }
+.my-profile-photo-dialog h2 { margin:0 0 16px; }
+.my-profile-photo-preview { display:block; width:100%; max-height:52dvh; object-fit:contain; background:var(--workspace, #f5f5ee); border-radius:8px; }
+.my-profile-photo-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin-top:20px; }
 
 /* Settings navigation and configuration surfaces */
 .settings-page { max-width: 1400px; }
@@ -717,6 +742,10 @@ button, input, select, textarea { font-family: inherit; }
 .employee-wizard .onboarding-back { display:inline-block; margin-bottom:10px; }
 .employee-wizard .wizard-steps { display:flex; gap:8px; margin:0 0 18px; padding:0; }
 .employee-wizard .wizard-steps li { display:flex; align-items:center; flex:1 1 0; gap:9px; min-width:0; padding:10px 10px 12px; border-bottom:2px solid #dadad6; color:#55555e; font-size:13px; font-weight:600; }
+.employee-wizard .wizard-steps li:has(button) { padding:0; }
+.employee-wizard .wizard-steps li button { display:flex; align-items:center; gap:9px; width:100%; padding:10px 10px 12px; border:0; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.employee-wizard .wizard-steps li button:focus-visible { outline:3px solid var(--focus); outline-offset:-3px; }
+.employee-wizard .wizard-steps li button:disabled { cursor:not-allowed; }
 .employee-wizard .wizard-steps li span { display:grid; place-items:center; flex:none; width:30px; height:30px; border-radius:50%; background:#ececea; color:#373741; }
 .employee-wizard .wizard-steps li.is-current { border-color:#101021; color:#101021; }
 .employee-wizard .wizard-steps li.is-current span,.employee-wizard .wizard-steps li.is-complete span { background:#202033; color:#fff; }

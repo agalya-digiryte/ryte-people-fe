@@ -6,6 +6,20 @@ export function validatePdf(file: File): string | null {
   return null;
 }
 
+export async function checkDuplicateDocuments(documents: { type: string; file?: File }[]) {
+  const seen = new Map<string, string>();
+  for (const { type, file } of documents) {
+    if (!file) continue;
+    const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+    const fingerprint = Array.from(new Uint8Array(digest)).join(",");
+    const previousType = seen.get(fingerprint);
+    if (previousType && previousType !== type) {
+      throw new Error(`The same PDF was selected for ${previousType} and ${type}. Choose a different file.`);
+    }
+    seen.set(fingerprint, type);
+  }
+}
+
 export async function uploadDocument(userId: string, type: string, file: File) {
   const error = validatePdf(file);
   if (error) throw new Error(error);
@@ -18,9 +32,9 @@ export async function uploadDocument(userId: string, type: string, file: File) {
   try {
     const result = await fetch(signed.url, { method: "POST", body: data, signal: AbortSignal.timeout(60000) });
     if (!result.ok) throw new Error("Unable to upload the PDF. Please try again.");
-  } catch (error) {
+  } catch {
     // The upload may have reached S3 even when the browser lost the response.
-    try { return await complete(); } catch { throw error; }
+    return complete();
   }
   try { return await complete(); } catch {
     // Completion is idempotent, so retry safely if its response was lost.

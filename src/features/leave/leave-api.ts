@@ -5,14 +5,14 @@ export type LeaveRecord = {
   start_date: string; end_date: string; days: number; reason: string; day_parts?: Record<string, string>;
   day_periods?: Record<string, { start_time: string; end_time: string; time_zone: string }>;
   status: "Pending" | "Approved" | "Cancelled";
-  can_cancel: boolean; first_approval_completed?: boolean | null; can_decide?: boolean; approval_details?: { name: string; approved: boolean; is_current_user: boolean }[]; created_at: string;
+  can_cancel: boolean; first_approval_completed?: boolean | null; can_decide?: boolean; super_admin_approved?: boolean; super_admin_approved_by?: string; approval_details?: { name: string; approved: boolean; is_current_user: boolean; approved_by?: string | null; approved_by_current_user?: boolean }[]; created_at: string;
   history?: { actor: string; decision: string; at: string; note?: string }[]; screenshot_count?: number;
 };
 export type CompRecord = {
   request_id: string; user_id: string; employee: string; status: "Awaiting approval" | "Pre-approved" | "Pending validation" | "Approved" | "Rejected";
   planned_date: string; planned_hours: number; reason: string; created_at?: string; can_decide?: boolean; approved_by_current_user?: boolean;
   actual_date?: string; actual_hours?: number; report?: string; credit_days?: number; rejection_reason?: string;
-  approval_details?: { name: string; approved: boolean; is_current_user: boolean }[];
+  super_admin_approved?: boolean; super_admin_approved_by?: string; approval_details?: { name: string; approved: boolean; is_current_user: boolean; approved_by?: string | null; approved_by_current_user?: boolean }[];
   screenshot_count?: number;
   planned_start_time?: string; planned_end_time?: string; actual_start_time?: string; actual_end_time?: string;
   controls?: { compOffPrebook: boolean; compOffWorkReport: boolean; compOffValidation: boolean };
@@ -44,8 +44,9 @@ export function submitCompRequest(input: { planned_date: string; start_time: str
 export function submitCompReport(id: string, input: { actual_date: string; start_time: string; end_time: string; note: string; screenshot_keys: string[] }) {
   return userApi<{ request: CompRecord }>(`/leave/comp-off/${encodeURIComponent(id)}/report`, { method: "POST", body: JSON.stringify(input) });
 }
-export async function uploadLeaveScreenshots(files: File[]): Promise<string[]> {
-  if (files.length > 3 || files.some(file => !["image/png", "image/jpeg"].includes(file.type) || file.size > 10 * 1024 * 1024 || !file.size)) throw new Error("Choose up to 3 PNG or JPEG screenshots, each up to 10 MB.");
+export async function uploadLeaveScreenshots(files: File[], allowDocuments = false): Promise<string[]> {
+  const allowedTypes = allowDocuments ? ["application/pdf", "image/png", "image/jpeg"] : ["image/png", "image/jpeg"];
+  if (files.length > 3 || files.some(file => !allowedTypes.includes(file.type) || file.size > 10 * 1024 * 1024 || !file.size)) throw new Error(allowDocuments ? "Choose up to 3 PDF, PNG or JPEG documents, each up to 10 MB." : "Choose up to 3 PNG or JPEG screenshots, each up to 10 MB.");
   return Promise.all(files.map(async file => {
     const signed = await userApi<{ url: string; fields: Record<string, string>; object_key: string }>("/leave/screenshots/upload-url", { method: "POST", body: JSON.stringify({ content_type: file.type }) });
     const data = new FormData();

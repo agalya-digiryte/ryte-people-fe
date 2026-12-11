@@ -109,6 +109,8 @@ export function SettingsPage({ role, personalOnly = false, approvalRule, onAppro
   const [personalError, setPersonalError] = useState("");
   const [personalSaving, setPersonalSaving] = useState(false);
   const [personalAttempt, setPersonalAttempt] = useState(0);
+  const preferencesLoadedAt = useRef(0);
+  const preferencesAttempt = useRef(0);
 
   const isAdmin = role === "admin" || role === "super-admin";
   const personalPreferencesActive = personalOnly || (isAdmin && section === "personal");
@@ -234,11 +236,15 @@ export function SettingsPage({ role, personalOnly = false, approvalRule, onAppro
 
   useEffect(() => {
     if (!personalPreferencesActive) return;
+    const retry = preferencesAttempt.current !== personalAttempt;
+    preferencesAttempt.current = personalAttempt;
+    if (!retry && preferencesLoadedAt.current && Date.now() - preferencesLoadedAt.current < 60_000) return;
     let current = true;
-    setPersonalLoading(true);
+    setPersonalLoading(!preferencesLoadedAt.current);
     setPersonalError("");
     getPersonalPreferences().then(result => {
       if (!current) return;
+      preferencesLoadedAt.current = Date.now();
       if (result.value) {
         setPersonalTheme(result.value.theme);
         setPersonalEmail(result.value.email);

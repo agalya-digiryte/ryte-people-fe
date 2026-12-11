@@ -7,7 +7,6 @@ import { useWorkspaceBack } from "@/components/workspace-back";
 import type { PreviewRole } from "@/features/dashboard/dashboard";
 import { userApi } from "@/lib/user-api";
 import { allPages, checkInWithinSchedule, halfDayAttendanceStatus, halfDayLeaveLabel, isDuringHalfDayLeave, workedMilliseconds, type AttendanceRecord, type AttendanceToday, type Correction } from "./attendance-api";
-import { myLeaveRequests } from "@/features/leave/leave-api";
 import styles from "./attendance-summary.module.css";
 import { formatTime12 } from "@/lib/time-format";
 import { Icon } from "@/components/icon";
@@ -252,35 +251,21 @@ export function AttendanceConnected({ role, today, refresh, toggle, approvalOnly
     if (!personalToday && !organization) return;
     const range = personalToday ? weekBounds(personalToday.work_date, weekOffset) : null;
     const mineQuery = range ? `?scope=me&from_date=${range.from}&to_date=${range.to}` : "";
-    const [mine, requests, leave] = await Promise.all([
-      range ? allPages<AttendanceRecord>(`/attendance/records${mineQuery}`, "records") : Promise.resolve([]),
-      admin ? allPages<Correction>("/attendance/corrections", "corrections") : Promise.resolve([]),
-      range ? myLeaveRequests() : Promise.resolve({ requests: [] }),
-    ]);
-    if (!isCurrent()) return;
-    const partsByDay = new Map<string, Set<string>>();
-    for (const request of leave.requests) {
-      if (request.status !== "Approved") continue;
-      for (const [day, part] of Object.entries(request.day_parts ?? {})) {
-        if (!range || day < range.from || day > range.to) continue;
-        const parts = partsByDay.get(day) ?? new Set<string>();
-        parts.add(part);
-        partsByDay.set(day, parts);
-      }
-    }
-    const byDay = new Map(mine.map(record => [record.work_date, record]));
-    for (const [day, parts] of partsByDay) {
-      if (!parts.has("full") && !(parts.has("first") && parts.has("second"))) continue;
-      const record = byDay.get(day) ?? { user_id: personalToday!.user_id, work_date: day, schedule: personalToday!.schedule, sessions: [], status: "On leave", synthetic: true };
-      byDay.set(day, { ...record, sessions: [], status: "On leave" });
-    }
-    const week = [...byDay.values()];
-    loadedWeek.current = `${personalToday?.user_id ?? ""}:${personalToday?.work_date ?? ""}:${weekOffset}:${role}`;
-    setWeekRecords(week);
-    if (!organization) setRecords(week);
-    setCorrections(requests);
-    if (admin) onPendingCountChange(requests.length);
     setError("");
+    await Promise.all([
+      (range ? allPages<AttendanceRecord>(`/attendance/records${mineQuery}`, "records") : Promise.resolve([])).then(week => {
+        if (!isCurrent()) return;
+        loadedWeek.current = `${personalToday?.user_id ?? ""}:${personalToday?.work_date ?? ""}:${weekOffset}:${role}`;
+        setWeekRecords(week);
+        if (!organization) setRecords(week);
+        setWeekLoading(false);
+      }),
+      (admin ? allPages<Correction>("/attendance/corrections", "corrections") : Promise.resolve([])).then(requests => {
+        if (!isCurrent()) return;
+        setCorrections(requests);
+        if (admin) onPendingCountChange(requests.length);
+      }),
+    ]);
   }
 
   useEffect(() => {

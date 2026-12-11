@@ -5,7 +5,7 @@ import type { AttendanceSession } from "@/features/attendance/attendance-types";
 import type { EmployeeWorkSchedule } from "@/features/people/employment-config";
 import { formatTime12 } from "@/lib/time-format";
 import { allPages, checkInWithinSchedule, halfDayAttendanceStatus, halfDayLeaveLabel, isDuringHalfDayLeave, statusForWorkedTime, type AttendanceRecord, type AttendanceToday } from "@/features/attendance/attendance-api";
-import { leaveBalances, myLeaveRequests, type LeaveRecord } from "@/features/leave/leave-api";
+import { leaveBalances } from "@/features/leave/leave-api";
 import { getSettingsHolidays, getSettingsPolicy, type SettingsHoliday } from "@/features/settings/settings-api";
 import { useVisibleRefresh } from "@/lib/use-visible-refresh";
 
@@ -31,15 +31,10 @@ export function Dashboard({ active, attendanceToday, onAttendanceHistory, onHoli
   useEffect(() => setTodayLabel(new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" }).format(new Date())), []);
   const [leaveCard, setLeaveCard] = useState<{ value: string; detail: string; label: string }>({ value: "—", detail: "Loading…", label: "Paid leave balance" });
   const [attendanceCard, setAttendanceCard] = useState<{ value: string; detail: string }>({ value: "—", detail: "Loading…" });
-  const [recentLeave, setRecentLeave] = useState<LeaveRecord[]>([]);
-  const [recentError, setRecentError] = useState("");
-  const [recentLoading, setRecentLoading] = useState(true);
   const [holidayCard, setHolidayCard] = useState<{ value: string; detail: string }>({ value: "—", detail: "Loading…" });
   useEffect(() => {
     if (!active) return;
     let current = true;
-    setRecentError("");
-    myLeaveRequests().then(result => { if (current) { setRecentLeave(result.requests); setRecentLoading(false); } }).catch(() => { if (current) { setRecentError("Unable to load recent leave requests."); setRecentLoading(false); } });
     leaveBalances().then(result => { if (!current) return; const kind = result.balances["Paid leave"] ? "Paid leave" : "Consultant leave"; const balance = result.balances[kind]; setLeaveCard({ value: balance ? String(balance.available) : "—", detail: balance ? `of ${balance.allowance} days entitlement` : "No leave balance available.", label: `${kind} balance` }); })
       .catch(() => { if (current) setLeaveCard({ value: "—", detail: "Unable to load leave balance.", label: "Leave balance" }); });
     async function loadHoliday() {
@@ -81,7 +76,6 @@ export function Dashboard({ active, attendanceToday, onAttendanceHistory, onHoli
         <article className="dashboard-card"><span className="dashboard-card-icon mint"><Icon name="calendar" /></span><p className="card-label">Next holiday</p><div className="card-value card-date">{holidayCard.value}</div><p className="card-detail">{holidayCard.detail}</p><button className="dashboard-link" onClick={onHolidays}>View calendar <Icon name="arrow" /></button></article>
       </div></section>
       {(isAdmin || isDesignated) && <AccessPanel role={role} onNavigate={onNavigate} />}
-      <section className="dashboard-section"><div className="dashboard-section-head"><div><h2>Recent leave requests</h2></div><button className="text-button" onClick={() => onNavigate("Leave & holidays")}>View leave <Icon name="arrow" /></button></div><div className="activity-list">{recentLoading ? <p role="status">Loading recent leave requests…</p> : recentError ? <p role="alert">{recentError}</p> : recentLeave.length ? [...recentLeave].sort((a, b) => (b.created_at || "").localeCompare(a.created_at || "")).slice(0, 3).map(request => <p key={`${request.user_id}/${request.request_id}`}>{request.leave_type} · {request.start_date} · {request.status}</p>) : <p>No leave requests yet.</p>}</div></section>
     </div><aside className="dashboard-side"><section className="side-panel"><div className="side-heading"><h2>My quick links</h2></div><button className="side-link" onClick={() => onNavigate("My Profile")}><span><Icon name="people" /> My profile</span><Icon name="chevron" /></button><button className="side-link" onClick={() => onNavigate("Leave & holidays")}><span><Icon name="calendar" /> My leave</span><Icon name="chevron" /></button><button className="side-link" onClick={() => onNavigate("Reports")}><span><Icon name="chart" /> My reports</span><Icon name="chevron" /></button></section>
       <div className="dashboard-side-note"><span>✳</span></div>
     </aside></div><footer className="page-footer"><span>Ryte People</span><span>Designed for the everyday.</span></footer>

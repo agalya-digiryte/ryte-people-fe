@@ -96,6 +96,7 @@ export function AppShell({ role, accountName, designation = "Employee" }: { role
   const attendanceSessionForUi = { ...attendanceSession, priorDayResolved: !!attendanceToday && !attendanceToday.prior_exception && !attendanceBusy };
 
   const attendanceRead = useRef(0);
+  const attendanceRefreshedAt = useRef(0);
   const punchInFlight = useRef(false);
 
   function applyAttendance(data: AttendanceToday) {
@@ -111,7 +112,7 @@ export function AppShell({ role, accountName, designation = "Employee" }: { role
   async function refreshAttendance() {
     const read = ++attendanceRead.current;
     const data = await getToday();
-    if (read === attendanceRead.current) applyAttendance(data);
+    if (read === attendanceRead.current) { applyAttendance(data); attendanceRefreshedAt.current = Date.now(); }
     return data;
   }
   function handleAttendanceLoadError(error: unknown) {
@@ -126,7 +127,9 @@ export function AppShell({ role, accountName, designation = "Employee" }: { role
   const refreshAttendanceRef = useRef(refreshAttendance);
   useEffect(() => { refreshAttendanceRef.current = refreshAttendance; });
   useEffect(() => {
-    refreshAttendanceRef.current().catch(handleAttendanceLoadError);
+    if (!attendanceRefreshedAt.current || Date.now() - attendanceRefreshedAt.current >= 30000) {
+      refreshAttendanceRef.current().catch(handleAttendanceLoadError);
+    }
     if (active !== "Overview" && active !== "Attendance") return;
     let refreshing = false;
     async function refreshVisibleAttendance() {

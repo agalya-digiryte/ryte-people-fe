@@ -13,7 +13,10 @@ const cachedPaths = new Set([
   "/attendance/records", "/attendance/corrections",
 ]);
 function cacheLifetime(path: string) {
-  return path.split("?")[0] === "/settings/holidays" ? 60_000 : 10_000;
+  const endpoint = path.split("?")[0];
+  if (endpoint === "/settings/holidays" || endpoint === "/user/list-users") return 60_000;
+  if (endpoint.startsWith("/approvals/") || endpoint === "/leave/records") return 30_000;
+  return 10_000;
 }
 let cacheToken = "";
 let cacheGeneration = 0;
@@ -31,8 +34,9 @@ export async function userApi<T>(path: string, init: RequestInit = {}): Promise<
   if (cacheToken !== token) { clearUserApiCache(); cacheToken = token; }
   const method = (init.method || "GET").toUpperCase();
   const write = method !== "GET" && method !== "HEAD";
-  const shareable = method === "GET" && !init.signal && !init.headers && (!init.cache || init.cache === "default") && !init.body && activeWrites === 0;
-  const cacheable = shareable && (cachedPaths.has(path.split("?")[0]) || path.startsWith("/reports/"));
+  const shareable = method === "GET" && !init.signal && !init.headers && (!init.cache || init.cache === "default" || init.cache === "no-store") && !init.body && activeWrites === 0;
+  const cacheable = shareable && init.cache !== "no-store" && (cachedPaths.has(path.split("?")[0]) || path.startsWith("/reports/"));
+  const inFlightKey = `${init.cache || "default"}:${path}`;
   if (write) { activeWrites++; clearUserApiCache(); }
   const generation = cacheGeneration;
   if (cacheable) {
@@ -41,11 +45,11 @@ export async function userApi<T>(path: string, init: RequestInit = {}): Promise<
     cachedReads.delete(path);
   }
   if (shareable) {
-    const pending = inFlightReads.get(path);
+    const pending = inFlightReads.get(inFlightKey);
     if (pending) return structuredClone(await pending) as T;
   }
   const request = performUserApi<T>(path, init, token);
-  if (shareable) inFlightReads.set(path, request);
+  if (shareable) inFlightReads.set(inFlightKey, request);
   let succeeded = false;
   try {
     const value = await request;
@@ -60,7 +64,7 @@ export async function userApi<T>(path: string, init: RequestInit = {}): Promise<
       activeWrites--; clearUserApiCache();
       if (succeeded && typeof window !== "undefined") window.dispatchEvent(new CustomEvent("ryte:data-changed", { detail: path }));
     }
-    if (inFlightReads.get(path) === request) inFlightReads.delete(path);
+    if (inFlightReads.get(inFlightKey) === request) inFlightReads.delete(inFlightKey);
   }
 }
 

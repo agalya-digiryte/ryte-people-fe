@@ -45,17 +45,6 @@ const initialConfig = {
   compOffValidation: true,
   notificationsEnabled: true,
 };
-const settingLabels: Record<string, string> = {
-  "ukvi-reminders": "UKVI compliance reminders",
-  "notice-reminders": "Notice reminders",
-  "probation-reminders": "Probation reminders",
-  "leave-india": "India leave policy",
-  "leave-uk": "UK leave policy",
-  "leave-consultant": "Consultant leave rules",
-  "working-schedule": "Working schedules",
-  controls: "Approval and comp-off controls",
-  communications: "Notifications and reminders",
-};
 const rightToWorkReminderOptions = [
   { value: "90", label: "90 days before expiry" },
   { value: "60", label: "60 days before expiry" },
@@ -89,7 +78,6 @@ export function SettingsPage({ role, personalOnly = false, approvalRule, onAppro
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [settingsError, setSettingsError] = useState("");
   const [settingsAttempt, setSettingsAttempt] = useState(0);
-  const [missingSettings, setMissingSettings] = useState<string[]>(Object.values(settingLabels));
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const editSnapshot = useRef<null | { config: typeof initialConfig; periodRules: typeof periodRules; announcementRecipients: string[]; reminders: Reminder[]; approverUserIds: typeof approverUserIds; approvalRule: ApprovalRule; rightToWorkReminderDays: string[]; workSchedules: Record<EmploymentCountry, CountryWorkSchedule>; festiveLeaveCounts: { india: number; uk: number }; announcementPublishing: boolean; personalTheme: string; personalEmail: boolean; personalInApp: boolean; personalReminders: boolean }>(null);
@@ -167,7 +155,6 @@ export function SettingsPage({ role, personalOnly = false, approvalRule, onAppro
 
         const configs = result.configs;
         settingVersions.current = Object.fromEntries(Object.entries(configs).map(([key, saved]) => [key, saved.version]));
-        setMissingSettings(Object.entries(settingLabels).filter(([key]) => !configs[key]?.value).map(([, label]) => label));
         setApproverUsers(users);
 
         const ukvi = configs["ukvi-reminders"]?.value as { reminderDays?: number[] } | null;
@@ -311,7 +298,6 @@ export function SettingsPage({ role, personalOnly = false, approvalRule, onAppro
       } else if (key === "leave-consultant") {
         onLeavePoliciesChange(current => ({ ...current, consultant: value as SettingsLeavePolicies["consultant"] }));
       }
-      setMissingSettings(current => current.filter(label => label !== settingLabels[key]));
       editSnapshot.current = null; setEditing(false);
       setSavedMessage(`${sectionName} saved.`);
     } catch (error) {
@@ -464,7 +450,7 @@ export function SettingsPage({ role, personalOnly = false, approvalRule, onAppro
   if (!isAdmin) return null;
   if (settingsLoading) return <section className="settings-page"><p className="settings-loading" role="status">Loading saved Settings…</p></section>;
   if (settingsError) return <section className="settings-page"><p className="settings-error" role="alert">{settingsError}</p><button className="button button-secondary" type="button" onClick={() => setSettingsAttempt(value => value + 1)}>Retry loading Settings</button></section>;
-  return <section className="settings-page" aria-labelledby="settings-title"><h1 id="settings-title" className="sr-only">Settings</h1>{missingSettings.length > 0 && <p className="settings-notice" role="status">Starter values remain in: {missingSettings.join(", ")}. Save those sections before employees use these policies.</p>}<div className="settings-mobile-select"><label className="settings-field"><span>Settings section</span><select value={section} onChange={event => selectSection(event.target.value as SectionId)}>{sectionGroups.map(group => <optgroup key={group.label} label={group.label}>{group.items.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}</optgroup>)}</select></label></div><div className="settings-layout"><nav className="settings-nav" aria-label="Settings sections">{sectionGroups.map(group => <div className="settings-nav-group" key={group.label}><h2>{group.label}</h2>{group.items.map(item => <button type="button" key={item.id} className={section === item.id ? "settings-nav-item is-active" : "settings-nav-item"} aria-current={section === item.id ? "page" : undefined} onClick={() => selectSection(item.id)}><Icon name={sectionIcons[item.id]} /><span>{item.label}</span></button>)}</div>)}</nav><div className="settings-content" key={section}><SettingsEditContext.Provider value={editContext}>{renderAdminSection()}</SettingsEditContext.Provider></div></div></section>;
+  return <section className="settings-page" aria-labelledby="settings-title"><h1 id="settings-title" className="sr-only">Settings</h1><div className="settings-mobile-select"><label className="settings-field"><span>Settings section</span><select value={section} onChange={event => selectSection(event.target.value as SectionId)}>{sectionGroups.map(group => <optgroup key={group.label} label={group.label}>{group.items.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}</optgroup>)}</select></label></div><div className="settings-layout"><nav className="settings-nav" aria-label="Settings sections">{sectionGroups.map(group => <div className="settings-nav-group" key={group.label}><h2>{group.label}</h2>{group.items.map(item => <button type="button" key={item.id} className={section === item.id ? "settings-nav-item is-active" : "settings-nav-item"} aria-current={section === item.id ? "page" : undefined} onClick={() => selectSection(item.id)}><Icon name={sectionIcons[item.id]} /><span>{item.label}</span></button>)}</div>)}</nav><div className="settings-content" key={section}><SettingsEditContext.Provider value={editContext}>{renderAdminSection()}</SettingsEditContext.Provider></div></div></section>;
 }
 
 function PersonalPreferences({ theme, setTheme, email, setEmail, inApp, setInApp, reminders, setReminders, loading, saving, error, message, onRetry, onSave }: { theme: string; setTheme: (value: string) => void; email: boolean; setEmail: (value: boolean) => void; inApp: boolean; setInApp: (value: boolean) => void; reminders: boolean; setReminders: (value: boolean) => void; loading: boolean; saving: boolean; error: string; message: string; onRetry: () => void; onSave: () => void }) {

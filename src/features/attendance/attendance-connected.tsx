@@ -121,7 +121,7 @@ function Timeline({ record, schedule, date, today, now }: { record?: AttendanceR
     {status === "On leave" && <div className={styles.periods}><span>Leave</span></div>}
     {status !== "On leave" && <><div className={`${styles.periods} ${((weekend && !record && !planned) || status === "Absent") ? styles.highlightPeriod : ""}`}>
       {weekend && !record && !planned ? <span className={styles.weekendTag}>Weekend</span> : firstCheckIn ? <span>{localTime(firstCheckIn, zone)} – {isWorking ? "Working" : lastCheckOut ? localTime(lastCheckOut, zone) : "No check-out"}</span> : status === "Absent" ? <span className={styles.absentTag}>Absent</span>
-        : showPlanned ? <><span>{formatTime12(schedule?.startTime ?? "")}–{formatTime12(schedule?.endTime ?? "")}</span><small>Planned shift</small></>
+        : showPlanned ? null
           : <span className={styles.noPeriod}>{status === "Day off" ? "No scheduled shift" : status === "Scheduled" ? "Shift scheduled" : status === "Not started" ? "Not checked in" : "No punches recorded"}</span>}
     </div>
     <footer className={styles.dayFooter}><span>{record ? "Worked" : showPlanned ? "Shift" : "Attendance"}</span><strong>{record ? durationLabel(actualMinutes) : showPlanned ? `${formatTime12(schedule?.startTime ?? "")}–${formatTime12(schedule?.endTime ?? "")}` : "—"}</strong></footer></>}
@@ -142,8 +142,6 @@ function AttendanceWeekSummary({ today, records, weekOffset, loading, onWeekChan
     return date.toISOString().slice(0, 10);
   });
   const byDate = new Map(records.map(record => [record.work_date, record]));
-  const totalMinutes = records.reduce((sum, record) => sum + workedMinutes(record, now), 0);
-  const recordedDays = records.filter(record => record.sessions.length > 0).length;
 
   return <section className={styles.summary} aria-labelledby="attendance-summary-title">
     <header className={styles.summaryHeader}>
@@ -154,7 +152,6 @@ function AttendanceWeekSummary({ today, records, weekOffset, loading, onWeekChan
         <button type="button" onClick={() => onWeekChange(weekOffset + 1)} disabled={weekOffset >= 0} aria-label="Show next week">Next</button>
       </div>
     </header>
-    <p className={styles.weekCaption}>{durationLabel(totalMinutes)} recorded across {recordedDays} {recordedDays === 1 ? "day" : "days"}</p>
     {loading ? <div className={styles.loading} role="status">Loading your week…</div>
       : <div className={styles.dayGrid}>{dates.map(date => {
         const record = byDate.get(date);

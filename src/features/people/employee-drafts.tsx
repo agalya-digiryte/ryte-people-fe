@@ -142,6 +142,8 @@ export function EmployeeDrafts({ storageKey, restoreDraft, drafts, setDrafts, on
   const [step, setStep] = useState(0);
   const [error, setError] = useState("");
   const [validationAttempted, setValidationAttempted] = useState(false);
+  const [phoneCountryNotice, setPhoneCountryNotice] = useState("");
+  const [phoneCountryChanged, setPhoneCountryChanged] = useState(false);
   const [finished, setFinished] = useState(false);
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState("");
@@ -262,6 +264,7 @@ export function EmployeeDrafts({ storageKey, restoreDraft, drafts, setDrafts, on
       return;
     }
     setRecord({ ...emptyDraft, hrFields: {}, onboarding: newOnboarding() });
+    setPhoneCountryNotice(""); setPhoneCountryChanged(false);
     setStep(0);
     setValidationAttempted(false);
     setError("");
@@ -426,12 +429,12 @@ export function EmployeeDrafts({ storageKey, restoreDraft, drafts, setDrafts, on
         <TextField label="Work email" requirement="*" type="email" value={record.workEmail} onChange={value => update("workEmail", value)} showValidation={validationAttempted} validationMessage={workEmailValidation} />
         <TextField label="Date of birth" requirement="*" type="date" value={record.dateOfBirth} onChange={value => update("dateOfBirth", value)} showValidation={validationAttempted} />
         <TextField label="Joining date" requirement="*" type="date" value={record.startDate} onChange={value => update("startDate", value)} showValidation={validationAttempted} />
-        <SelectField label="Country of employment" requirement="*" value={record.country} onChange={value => { const country = value as Draft["country"]; const entity = legalEntities.find(item => item.country === "Both" || item.country === country)?.name ?? ""; setRecord(current => ({ ...current, country, entity, workRegion: "", hrFields: Object.fromEntries(Object.entries(current.hrFields).filter(([key]) => !countryFieldKeys.has(key) && key !== "ukComplianceApplicability")), onboarding: { ...(current.onboarding ?? newOnboarding()), policy: "" } })); }} options={["India", "UK"]} placeholder="Choose country" showValidation={validationAttempted} />
+        <SelectField label="Country of employment" requirement="*" value={record.country} onChange={value => { const country = value as Draft["country"]; if (record.country && country !== record.country && record.phone.trim()) { setPhoneCountryChanged(true); setPhoneCountryNotice("Country changed. Enter the phone number for the selected country."); } const entity = legalEntities.find(item => item.country === "Both" || item.country === country)?.name ?? ""; setRecord(current => ({ ...current, country, entity, phone: current.country && country !== current.country ? "" : current.phone, workRegion: "", hrFields: Object.fromEntries(Object.entries(current.hrFields).filter(([key]) => !countryFieldKeys.has(key) && key !== "ukComplianceApplicability")), onboarding: { ...(current.onboarding ?? newOnboarding()), policy: "" } })); }} options={["India", "UK"]} placeholder="Choose country" showValidation={validationAttempted} />
         <TextField label="Work location" requirement="*" value={record.workLocationCountry ?? ""} placeholder="Enter work location" onChange={value => update("workLocationCountry", value)} showValidation={validationAttempted} />
         {record.country && <SelectField label="State / region of employment" requirement="*" value={record.workRegion} options={record.country === "India" ? indianStates : ukRegions} placeholder="Choose state / region" onChange={value => update("workRegion", value)} showValidation={validationAttempted} />}
       </div></section><section><h3>{employeeDetailSections[1]}</h3><div className="draft-fields draft-two-col">
         <TextField label="Personal email" type="email" value={record.personalEmail} onChange={value => update("personalEmail", value)} />
-        <label className="draft-input-field"><span>Phone number <small className="draft-requirement">*</small></span><PhoneInput country={record.country} value={record.phone} onChange={value => update("phone", value)} invalid={validationAttempted && Boolean(phoneError(record.phone, record.country))} />{validationAttempted && record.phone.trim() && phoneError(record.phone, record.country) && <small className="field-error" role="alert">{phoneError(record.phone, record.country)}</small>}</label>
+        <label className="draft-input-field"><span>Phone number <small className="draft-requirement">*</small></span><PhoneInput country={record.country} value={record.phone} onChange={value => { update("phone", value); setPhoneCountryNotice(""); }} invalid={(validationAttempted || phoneCountryChanged) && Boolean(phoneError(record.phone, record.country))} />{phoneCountryNotice && <small className="field-error" role="alert">{phoneCountryNotice}</small>}{(validationAttempted || phoneCountryChanged) && record.phone.trim() && phoneError(record.phone, record.country) && <small className="field-error" role="alert">{phoneError(record.phone, record.country)}</small>}</label>
         <TextField label="Residential address" requirement="*" value={record.address} onChange={value => update("address", value)} multiline showValidation={validationAttempted} />
         <SelectField label="Country of residence" requirement="*" value={record.residenceCountry} options={["India", "UK", "Other"]} placeholder="Choose country" onChange={value => setRecord(current => ({ ...current, residenceCountry: value as Draft["residenceCountry"], residenceRegion: "", postalCode: "" }))} showValidation={validationAttempted} />
         {record.residenceCountry === "India" || record.residenceCountry === "UK" ? <SelectField label="State / region" requirement="*" value={record.residenceRegion} options={record.residenceCountry === "India" ? indianStates : ukRegions} placeholder="Choose state / region" onChange={value => update("residenceRegion", value)} showValidation={validationAttempted} /> : <TextField label="State / region" requirement="*" value={record.residenceRegion} onChange={value => update("residenceRegion", value)} showValidation={validationAttempted} />}

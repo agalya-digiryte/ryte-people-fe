@@ -7,6 +7,8 @@ export function validatePdf(file: File): string | null {
 }
 
 export async function checkDuplicateDocuments(documents: { type: string; file?: File }[]) {
+  const duplicateCheckEnabled = false;
+  if (!duplicateCheckEnabled) return;
   const seen = new Map<string, string>();
   for (const { type, file } of documents) {
     if (!file) continue;

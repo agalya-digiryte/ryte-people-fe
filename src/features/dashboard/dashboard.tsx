@@ -69,7 +69,7 @@ export function Dashboard({ active, attendanceToday, onAttendanceHistory, onHoli
   return <div className="dashboard">
     <div className="dashboard-heading"><div><h1>Welcome back<span className="title-period">.</span></h1></div></div>
     <div className="dashboard-grid"><div className="dashboard-primary">
-      <section className="day-panel" aria-labelledby="day-heading"><div className="day-copy"><p className="day-date">{todayLabel || "Today"}</p><h2 id="day-heading">Your day, at a glance.</h2><button className="button button-light" onClick={() => onNavigate("Attendance")}>View my attendance <Icon name="arrow" /></button></div><CheckIn record={attendanceToday?.record} session={attendanceSession} schedule={schedule} onToggle={onToggleAttendance} onResolve={onResolvePriorDay} /></section>
+      <section className="day-panel" aria-labelledby="day-heading"><div className="day-copy"><p className="day-date">{todayLabel || "Today"}</p><h2 id="day-heading">Your day, at a glance.</h2><button className="button button-light" onClick={() => onNavigate("Attendance")}>View my attendance <Icon name="arrow" /></button></div><CheckIn ready={attendanceToday !== null} priorException={Boolean(attendanceToday?.prior_exception)} record={attendanceToday?.record} session={attendanceSession} schedule={schedule} onToggle={onToggleAttendance} onResolve={onResolvePriorDay} /></section>
       <section className="dashboard-section"><div className="dashboard-section-head"><div><h2>Your essentials</h2></div></div><div className="essentials-grid">
         <article className="dashboard-card"><span className="dashboard-card-icon lavender"><Icon name="calendar" /></span><p className="card-label">{leaveCard.label}</p><div className="card-value">{leaveCard.value} <span>days available</span></div><p className="card-detail">{leaveCard.detail}</p><button className="dashboard-link" onClick={() => onNavigate("Leave & holidays")}>View leave <Icon name="arrow" /></button></article>
         <article className="dashboard-card"><span className="dashboard-card-icon peach"><Icon name="clock" /></span><p className="card-label">My attendance</p><div className="card-value">{attendanceCard.value} <span>days this week</span></div><p className="card-detail">{attendanceCard.detail}</p><button className="dashboard-link" onClick={onAttendanceHistory}>View history <Icon name="arrow" /></button></article>
@@ -82,7 +82,7 @@ export function Dashboard({ active, attendanceToday, onAttendanceHistory, onHoli
   </div>;
 }
 
-function CheckIn({ record, session, schedule, onToggle, onResolve }: { record?: AttendanceRecord | null; session: AttendanceSession; schedule: EmployeeWorkSchedule; onToggle: () => void; onResolve: (choice: "leave" | "correction") => void }) {
+function CheckIn({ ready, priorException, record, session, schedule, onToggle, onResolve }: { ready: boolean; priorException: boolean; record?: AttendanceRecord | null; session: AttendanceSession; schedule: EmployeeWorkSchedule; onToggle: () => void; onResolve: (choice: "leave" | "correction") => void }) {
   const [now, setNow] = useState(0);
   const [showResolutionOptions, setShowResolutionOptions] = useState(false);
   const resolutionDialog = useRef<HTMLDialogElement>(null);
@@ -97,14 +97,15 @@ function CheckIn({ record, session, schedule, onToggle, onResolve }: { record?: 
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [session.startedAt]);
+  if (!ready) return <div className="checkin-card"><div className="checkin-header"><span className="checkin-icon"><Icon name="clock" /></span></div><h3>Ready to work?</h3><div className="checkin-time" aria-label="Work timer: 0 hours, 0 minutes, 0 seconds">00:00:00</div><p role="status">Checking attendance…</p><button className="button checkin-button" disabled>Check in</button></div>;
   if (record?.status === "On leave") return <div className="checkin-card"><h3 role="status">On leave</h3></div>;
   const timeZone = schedule.timeZone || "Asia/Kolkata";
   const todayWeekday = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone }).format(new Date());
   const hasWorkSchedule = Boolean(schedule.workingDays.length && schedule.startTime && schedule.endTime);
   const isScheduledToday = schedule.workingDays.includes(todayWeekday);
-  const blocked = !session.priorDayResolved && session.startedAt === null;
+  const blocked = priorException && session.startedAt === null;
   const outsideSchedule = hasWorkSchedule && now > 0 && !checkInWithinSchedule(schedule, now);
-  const scheduleBlocked = session.startedAt === null && (!hasWorkSchedule || !isScheduledToday || !now || outsideSchedule);
+  const scheduleBlocked = session.startedAt === null && (!session.priorDayResolved || !hasWorkSchedule || !isScheduledToday || !now || outsideSchedule);
   const leaveLabel = halfDayLeaveLabel(record);
   const duringLeave = isDuringHalfDayLeave(record, now);
   const timerEnd = record?.leave_checkout_at ? Math.min(now, Date.parse(record.leave_checkout_at)) : now;

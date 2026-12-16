@@ -1,3 +1,4 @@
+import type { NotificationTarget } from "@/features/notifications/live-inbox";
 import { ScreenshotPreviews } from "@/components/screenshot-previews";
 import { showToast } from "@/components/toast";
 import { uploadLeaveScreenshots } from "@/features/leave/leave-api";
@@ -172,7 +173,7 @@ function TeamAttendanceTable({ records, corrections, canEdit, now, onEdit }: { n
   })}</tbody></table></div>;
 }
 
-export function AttendanceConnected({ role, today, refresh, toggle, approvalOnly, approvalReviewer = false, active = true, historyIntent = 0, correctionIntent, onCorrectionIntentHandled, onOpenCorrectionInHistory, resolutionToken, onPendingCountChange, onBack, onReviewChange }: { role: PreviewRole; today: AttendanceToday | null; refresh: () => Promise<AttendanceToday>; toggle: () => void; approvalOnly: boolean; approvalReviewer?: boolean; active?: boolean; historyIntent?: number; correctionIntent?: { correction: Correction; token: number } | null; onCorrectionIntentHandled?: () => void; onOpenCorrectionInHistory?: (correction: Correction) => void; resolutionToken?: number; onPendingCountChange: (count: number) => void; onBack: () => void; onReviewChange?: (reviewing: boolean) => void }) {
+export function AttendanceConnected({ notificationTarget, onNotificationHandled, role, today, refresh, toggle, approvalOnly, approvalReviewer = false, active = true, historyIntent = 0, correctionIntent, onCorrectionIntentHandled, onOpenCorrectionInHistory, resolutionToken, onPendingCountChange, onBack, onReviewChange }: { notificationTarget?: NotificationTarget | null; onNotificationHandled?: () => void; role: PreviewRole; today: AttendanceToday | null; refresh: () => Promise<AttendanceToday>; toggle: () => void; approvalOnly: boolean; approvalReviewer?: boolean; active?: boolean; historyIntent?: number; correctionIntent?: { correction: Correction; token: number } | null; onCorrectionIntentHandled?: () => void; onOpenCorrectionInHistory?: (correction: Correction) => void; resolutionToken?: number; onPendingCountChange: (count: number) => void; onBack: () => void; onReviewChange?: (reviewing: boolean) => void }) {
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [clockNow, setClockNow] = useState(() => Date.now());
   useEffect(() => { const timer = window.setInterval(() => setClockNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
@@ -437,18 +438,30 @@ export function AttendanceConnected({ role, today, refresh, toggle, approvalOnly
       requestCorrection(personalToday.prior_exception);
     }
   }, [approvalOnly, resolutionToken, personalToday?.prior_exception]);
+  useEffect(() => {
+    if (!active || !notificationTarget || (approvalOnly ? !notificationTarget.needs_action : notificationTarget.needs_action && admin)) return;
+    let current = true;
+    void allPages<Correction>(approvalOnly ? "/attendance/corrections" : "/attendance/corrections?scope=me", "corrections").then(rows => {
+      if (!current) return;
+      const correction = rows.find(row => row.user_id === notificationTarget.request_user_id && row.correction_id === notificationTarget.request_id);
+      if (!correction) throw new Error("This correction is no longer available in your module view.");
+      openCorrectionReview(correction); onNotificationHandled?.();
+    }).catch(error => { if (current) { setError(error.message); onNotificationHandled?.(); } });
+    return () => { current = false; };
+  }, [notificationTarget?.token, active, approvalOnly]);
+  const canReviewSelected = admin && reviewing?.status === "Pending" && reviewing.can_decide === true;
   if (reviewing) return <section className="attendance-page" aria-labelledby="review-title">
     <header className="attendance-heading"><div><h1 id="review-title">Edit employee attendance<span className="title-period">.</span></h1><p>{reviewing.employee_name} · {reviewing.work_date} · {reviewing.time_zone}</p></div></header>
-    <form className="attendance-request-panel" onSubmit={event => { event.preventDefault(); if (admin) void decide(reviewing, "approve"); }}>
+    <form className="attendance-request-panel" onSubmit={event => { event.preventDefault(); if (canReviewSelected) void decide(reviewing, "approve"); }}>
       <div className="attendance-panel-heading"><div><h2>Edit attendance</h2><p>{reviewing.comments}</p><p>Correct the last punch for this day. Earlier punches remain unchanged.</p></div></div>
       {reviewing.screenshot_key && <button type="button" className="button button-secondary" onClick={() => void viewScreenshot(reviewing)}>View screenshot</button>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="attendance-request-form">
         <label className="attendance-field"><span>Work date</span><input type="date" value={reviewing.work_date} readOnly /></label>
-        <label className="attendance-field"><span>Check-in time *</span><input lang="en-US" type="time" required readOnly={!admin} value={reviewIn} onChange={e => setReviewIn(e.target.value)} /></label>
-        <label className="attendance-field"><span>Check-out time *</span><input lang="en-US" type="time" required readOnly={!admin} value={reviewOut} onChange={e => setReviewOut(e.target.value)} /></label>
-        {admin && rejecting && <label className="attendance-field attendance-field-wide"><span>Reason for rejection *</span><textarea required rows={3} maxLength={2000} value={reviewReason} onChange={e => setReviewReason(e.target.value)} placeholder="Enter the reason for rejecting this request" /></label>}
-        <footer className="attendance-request-actions">{admin && (rejecting ? <><button type="button" className="button button-secondary" disabled={busy} onClick={() => { setRejecting(false); setReviewReason(""); setError(""); }}>Cancel</button><button type="button" className="button button-primary" disabled={busy || !reviewReason.trim()} onClick={() => void decide(reviewing, "reject")}>{busy ? "Rejecting…" : "Reject"}</button></> : <><button type="button" className="button button-secondary" disabled={busy} onClick={() => { setRejecting(true); setError(""); }}>Reject</button><button className="button button-primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button></>)}</footer>
+        <label className="attendance-field"><span>Check-in time *</span><input lang="en-US" type="time" required readOnly={!canReviewSelected} value={reviewIn} onChange={e => setReviewIn(e.target.value)} /></label>
+        <label className="attendance-field"><span>Check-out time *</span><input lang="en-US" type="time" required readOnly={!canReviewSelected} value={reviewOut} onChange={e => setReviewOut(e.target.value)} /></label>
+        {canReviewSelected && rejecting && <label className="attendance-field attendance-field-wide"><span>Reason for rejection *</span><textarea required rows={3} maxLength={2000} value={reviewReason} onChange={e => setReviewReason(e.target.value)} placeholder="Enter the reason for rejecting this request" /></label>}
+        <footer className="attendance-request-actions">{canReviewSelected && (rejecting ? <><button type="button" className="button button-secondary" disabled={busy} onClick={() => { setRejecting(false); setReviewReason(""); setError(""); }}>Cancel</button><button type="button" className="button button-primary" disabled={busy || !reviewReason.trim()} onClick={() => void decide(reviewing, "reject")}>{busy ? "Rejecting…" : "Reject"}</button></> : <><button type="button" className="button button-secondary" disabled={busy} onClick={() => { setRejecting(true); setError(""); }}>Reject</button><button className="button button-primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button></>)}</footer>
       </div>
     </form>
   </section>;

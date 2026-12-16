@@ -5,14 +5,14 @@ export type LeaveRecord = {
   start_date: string; end_date: string; days: number; reason: string; day_parts?: Record<string, string>;
   day_periods?: Record<string, { start_time: string; end_time: string; time_zone: string }>;
   status: "Pending" | "Approved" | "Cancelled";
-  can_cancel: boolean; first_approval_completed?: boolean | null; can_decide?: boolean; super_admin_approved?: boolean; super_admin_approved_by?: string; approval_details?: { name: string; approved: boolean; is_current_user: boolean; approved_by?: string | null; approved_by_current_user?: boolean }[]; created_at: string;
+  can_cancel: boolean; first_approval_completed?: boolean | null; can_decide?: boolean; super_admin_approved?: boolean; super_admin_is_approver?: boolean; super_admin_approved_by?: string; approval_details?: { name: string; approved: boolean; is_current_user: boolean; approved_by?: string | null; approved_by_current_user?: boolean }[]; created_at: string;
   history?: { actor: string; decision: string; at: string; note?: string }[]; screenshot_count?: number;
 };
 export type CompRecord = {
   request_id: string; user_id: string; employee: string; status: "Awaiting approval" | "Pre-approved" | "Pending validation" | "Approved" | "Rejected";
   planned_date: string; planned_hours: number; reason: string; created_at?: string; can_decide?: boolean; approved_by_current_user?: boolean;
   actual_date?: string; actual_hours?: number; report?: string; credit_days?: number; rejection_reason?: string;
-  super_admin_approved?: boolean; super_admin_approved_by?: string; approval_details?: { name: string; approved: boolean; is_current_user: boolean; approved_by?: string | null; approved_by_current_user?: boolean }[];
+  super_admin_approved?: boolean; super_admin_is_approver?: boolean; super_admin_approved_by?: string; approval_details?: { name: string; approved: boolean; is_current_user: boolean; approved_by?: string | null; approved_by_current_user?: boolean }[];
   screenshot_count?: number;
   planned_start_time?: string; planned_end_time?: string; actual_start_time?: string; actual_end_time?: string;
   controls?: { compOffPrebook: boolean; compOffWorkReport: boolean; compOffValidation: boolean };

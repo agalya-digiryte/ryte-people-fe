@@ -1,3 +1,4 @@
+import { EmployeeIdField } from "./employee-id-field";
 import { PhoneInput } from "@/components/phone-input";
 import { useWorkspaceBack } from "@/components/workspace-back";
 import { phoneError } from "@/lib/phone";
@@ -297,6 +298,7 @@ export function EmployeeDrafts({ storageKey, restoreDraft, drafts, setDrafts, on
   }
   async function finish() {
     if (finalizingInvitation.current) return;
+    if (!/^HR-DR-S[0-9]{4}$/.test(record.employeeId.trim())) { setError("Employee ID must be HR-DR-S followed by exactly four digits."); setStep(0); return; }
     if (requiredDetails.length) { setStep(0); setValidationAttempted(true); return; }
     if (workMissing.length) { setStep(1); setValidationAttempted(true); return; }
     if (phoneError(record.phone, record.country)) { setStep(0); setValidationAttempted(true); return; }
@@ -424,7 +426,7 @@ export function EmployeeDrafts({ storageKey, restoreDraft, drafts, setDrafts, on
     <section className="draft-form wizard-panel">
       <header className="wizard-heading"><div><h2>{steps[step]}</h2></div>{step < 2 && <span className="wizard-required-key"><span aria-hidden="true">*</span> Required</span>}</header>
       {step === 0 && <div className="wizard-sections"><section><h3>{employeeDetailSections[0]}</h3><div className="draft-fields draft-two-col">
-        <TextField label="Employee ID" requirement="*" value={record.employeeId ?? ""} onChange={value => update("employeeId", value)} showValidation={validationAttempted} />
+        <EmployeeIdField value={record.employeeId ?? ""} onChange={value => update("employeeId", value)} />
         <TextField label="Legal full name" requirement="*" value={record.legalName} onChange={value => update("legalName", value)} showValidation={validationAttempted} />
         <TextField label="Work email" requirement="*" type="email" value={record.workEmail} onChange={value => update("workEmail", value)} showValidation={validationAttempted} validationMessage={workEmailValidation} />
         <TextField label="Date of birth" requirement="*" type="date" value={record.dateOfBirth} onChange={value => update("dateOfBirth", value)} showValidation={validationAttempted} />

@@ -37,6 +37,11 @@ export function Dashboard({ active, attendanceToday, onAttendanceHistory, onHoli
     let current = true;
     leaveBalances().then(result => { if (!current) return; const kind = result.balances["Paid leave"] ? "Paid leave" : "Consultant leave"; const balance = result.balances[kind]; setLeaveCard({ value: balance ? String(balance.available) : "—", detail: balance ? `of ${balance.allowance} days entitlement` : "No leave balance available.", label: `${kind} balance` }); })
       .catch(() => { if (current) setLeaveCard({ value: "—", detail: "Unable to load leave balance.", label: "Leave balance" }); });
+    return () => { current = false; };
+  }, [active, role, refreshRevision]);
+  useEffect(() => {
+    if (!active) return;
+    let current = true;
     async function loadHoliday() {
       const policy = await getSettingsPolicy();
       const zone = attendanceToday?.schedule.timeZone || policy?.schedule?.timeZone;

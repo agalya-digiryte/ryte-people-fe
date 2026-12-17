@@ -23,7 +23,7 @@ export function useInbox() {
       catch (e) { if (alive) setError(e instanceof Error ? e.message : "Unable to load notifications."); }
       finally { running = false; }
     };
-    void load(); const timer = window.setInterval(load, 2000);
+    void load(); const timer = window.setInterval(load, 15000);
     document.addEventListener("visibilitychange", load);
     return () => { alive = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", load); };
   }, []);
@@ -34,7 +34,8 @@ export function useInbox() {
     finally { setBusy(false); }
   }
   async function read(id: string) {
-    await userApi(`/notifications/${encodeURIComponent(id)}/read`, { method: "PATCH" });
+    try { await userApi(`/notifications/${encodeURIComponent(id)}/read`, { method: "PATCH" }); }
+    catch (e) { setError(e instanceof Error ? e.message : "Unable to mark notification as read."); throw e; }
     setPage(current => ({ ...current, unread_count: Math.max(0, current.unread_count - (current.notifications.some(item => item.id === id && !item.read_at) ? 1 : 0)), notifications: current.notifications.map(item => item.id === id ? { ...item, read_at: item.read_at || new Date().toISOString() } : item) }));
   }
   return { page, error, busy, refresh, more, read };
@@ -44,7 +45,11 @@ export function LiveInbox({ inbox, onOpenRequest }: { inbox: ReturnType<typeof u
   const [opening, setOpening] = useState(""); const [error, setError] = useState("");
   async function open(item: Item) {
     setOpening(item.id); setError("");
-    try { await userApi(`/notifications/${encodeURIComponent(item.id)}/request`); await inbox.read(item.id); onOpenRequest({ ...item, token: Date.now() }); }
+    try {
+      await userApi(`/notifications/${encodeURIComponent(item.id)}/request`);
+      onOpenRequest({ ...item, token: Date.now() });
+      if (!item.read_at) void inbox.read(item.id).catch(() => {});
+    }
     catch (e) { setError(e instanceof Error ? e.message : "Unable to open request."); }
     finally { setOpening(""); }
   }

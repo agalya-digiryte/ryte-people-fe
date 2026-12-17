@@ -748,10 +748,10 @@ button, input, select, textarea { font-family: inherit; }
 .employee-wizard .onboarding-back { display:inline-block; margin-bottom:10px; }
 .employee-wizard .wizard-steps { display:flex; gap:8px; margin:0 0 18px; padding:0; }
 .employee-wizard .wizard-steps li { display:flex; align-items:center; flex:1 1 0; gap:9px; min-width:0; padding:10px 10px 12px; border-bottom:2px solid #dadad6; color:#55555e; font-size:13px; font-weight:600; }
-.employee-wizard .wizard-steps li:has(button) { padding:0; }
-.employee-wizard .wizard-steps li button { display:flex; align-items:center; gap:9px; width:100%; padding:10px 10px 12px; border:0; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
-.employee-wizard .wizard-steps li button:focus-visible { outline:3px solid var(--focus); outline-offset:-3px; }
-.employee-wizard .wizard-steps li button:disabled { cursor:not-allowed; }
+:is(.employee-wizard, .people-edit-page) .wizard-steps li:has(button) { padding:0; }
+:is(.employee-wizard, .people-edit-page) .wizard-steps li button { display:flex; align-items:center; gap:9px; width:100%; padding:10px 10px 12px; border:0; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+:is(.employee-wizard, .people-edit-page) .wizard-steps li button:focus-visible { outline:3px solid var(--focus); outline-offset:-3px; }
+:is(.employee-wizard, .people-edit-page) .wizard-steps li button:disabled { cursor:not-allowed; }
 .employee-wizard .wizard-steps li span { display:grid; place-items:center; flex:none; width:30px; height:30px; border-radius:50%; background:#ececea; color:#373741; }
 .employee-wizard .wizard-steps li.is-current { border-color:#101021; color:#101021; }
 .employee-wizard .wizard-steps li.is-current span,.employee-wizard .wizard-steps li.is-complete span { background:#202033; color:#fff; }

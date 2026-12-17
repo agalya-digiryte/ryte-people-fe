@@ -1,11 +1,11 @@
-import { notificationDestination } from "@/features/notifications/notification-navigation";
+import { emailRequestDestination, notificationDestination } from "@/features/notifications/notification-navigation";
 import { showToast } from "@/components/toast";
 
 import { signOut } from "aws-amplify/auth";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./icon";
 import { ProfileAvatar } from "./profile-avatar";
-import { clearUserApiCache, userApi } from "@/lib/user-api";
+import { clearUserApiCache } from "@/lib/user-api";
 import { Dashboard, roleLabels, type PreviewRole } from "@/features/dashboard/dashboard";
 import { MyProfile } from "@/features/profile/my-profile";
 import { initialProfileDetails, type PersonalDetails, type ProfileChangeRequest, type ProfileUpdateNotice } from "@/features/profile/profile-data";
@@ -36,11 +36,9 @@ const sections = [
   { label: "Settings", icon: "settings" },
 ];
 
-export function AppShell({ role, accountName, designation = "Employee" }: { role: PreviewRole; accountName: string; designation?: string }) {
+export function AppShell({ role, accountName, designation = "Employee", accountUserId }: { role: PreviewRole; accountName: string; designation?: string; accountUserId: string }) {
   const inbox = useInbox();
   const [notificationTarget, setNotificationTarget] = useState<NotificationTarget | null>(null);
-  const [accountUserId, setAccountUserId] = useState("");
-  useEffect(() => { let active = true; userApi<{ id: string }>("/user/get-user").then(user => { if (active) setAccountUserId(user.id); }).catch(() => {}); return () => { active = false; }; }, [accountName]);
   const [active, setActive] = useState("Overview");
   const [moduleVersions, setModuleVersions] = useState<Record<string, number>>({});
   const previousSections = useRef<string[]>([]);
@@ -51,6 +49,18 @@ export function AppShell({ role, accountName, designation = "Employee" }: { role
   }, [accountName]);
   const [showAttendanceApprovals, setShowAttendanceApprovals] = useState(false);
   const [editingAttendanceApproval, setEditingAttendanceApproval] = useState(false);
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const params = query.has("request_id") ? query : new URLSearchParams(sessionStorage.getItem("ryte-email-request") || "");
+    sessionStorage.removeItem("ryte-email-request");
+    const kind = params.get("request_type"), requestId = params.get("request_id"), userId = params.get("request_user_id");
+    if ((kind !== "leave" && kind !== "comp-off") || !requestId || !userId || requestId.length > 128 || userId.length > 128) return;
+    const destination = emailRequestDestination(userId, accountUserId);
+    setNotificationTarget({ request_type: kind, request_id: requestId, request_user_id: userId, needs_action: destination === "Approvals", token: Date.now() });
+    setVisited(current => new Set(current).add(destination)); setActive(destination);
+    query.delete("request_type"); query.delete("request_id"); query.delete("request_user_id");
+    window.history.replaceState(null, "", window.location.pathname + (query.size ? `?${query}` : "") + window.location.hash);
+  }, [accountName, accountUserId]);
   useEffect(() => { if (active !== "Approvals") setEditingAttendanceApproval(false); }, [active]);
   const [attendancePendingCount, setAttendancePendingCount] = useState(0);
   const [historyIntent, setHistoryIntent] = useState(0);

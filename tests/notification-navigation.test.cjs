@@ -14,4 +14,6 @@ for (const type of ["leave", "comp-off"]) {
 assert.equal(destination("attendance", true, true, true), "Approvals");
 assert.equal(destination("attendance", false, true, true), "Attendance");
 assert.equal(destination("attendance", true, true, false), "Attendance");
+assert.equal(moduleState.exports.emailRequestDestination("employee", "employee"), "Leave & holidays");
+assert.equal(moduleState.exports.emailRequestDestination("employee", "approver"), "Approvals");
 console.log("Notification destinations respect request type, action and review access.");

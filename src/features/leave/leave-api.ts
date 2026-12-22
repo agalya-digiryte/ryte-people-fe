@@ -22,14 +22,18 @@ export type LeaveBalances = Record<string, { allowance: number; reserved: number
 
 export function leaveBalances() { return userApi<{ year: number; balances: LeaveBalances }>("/leave/balances"); }
 export function myLeaveRequests() { return userApi<{ requests: LeaveRecord[] }>("/leave/requests"); }
-export function leaveApprovalQueue() { return userApi<{ requests: LeaveRecord[] }>("/approvals/leave"); }
+export async function leaveApprovalQueue(organization = false) {
+  const result = await userApi<{ requests: LeaveRecord[]; scope?: string }>(`/approvals/leave${organization ? "?scope=organization" : ""}`);
+  if (organization && result.scope !== "organization") throw new Error("Deploy the latest backend to load the organisation's pending approval queue.");
+  return result;
+}
 export function leaveApprovalHistory() { return userApi<{ requests: LeaveRecord[] }>("/approvals/leave/history"); }
 export function allLeaveRecords() { return userApi<{ requests: LeaveRecord[] }>("/leave/records"); }
 export function leaveAwayToday(onDate?: string) { return userApi<{ people: { employee: string; designation: string; department: string; type: string }[] }>(`/leave/away-today${onDate ? `?on_date=${encodeURIComponent(onDate)}` : ""}`); }
 export function myCompRequests() { return userApi<{ requests: CompRecord[] }>("/leave/comp-off"); }
 export function compApprovalQueue() { return userApi<{ requests: CompRecord[] }>("/approvals/comp-off"); }
 export function compApprovalHistory() { return userApi<{ requests: CompRecord[] }>("/approvals/comp-off/history"); }
-export function submitLeaveRequest(input: { leave_type: string; start_date: string; end_date: string; reason: string; day_parts: Record<string, string>; screenshot_keys?: string[] }) {
+export function submitLeaveRequest(input: { leave_type: string; start_date: string; end_date: string; reason: string; day_parts: Record<string, string>; screenshot_keys?: string[]; attendance_resolution_date?: string }) {
   return userApi<{ request: LeaveRecord }>("/leave/requests", { method: "POST", body: JSON.stringify(input) });
 }
 export function cancelLeaveRequest(userId: string, requestId: string) {

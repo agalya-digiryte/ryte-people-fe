@@ -1,3 +1,4 @@
+import { MissedAttendancePage } from "@/features/attendance/missed-attendance-page";
 import { emailRequestDestination, notificationDestination } from "@/features/notifications/notification-navigation";
 import { showToast } from "@/components/toast";
 
@@ -37,15 +38,15 @@ const sections = [
 ];
 
 export function AppShell({ role, accountName, designation = "Employee", accountUserId }: { role: PreviewRole; accountName: string; designation?: string; accountUserId: string }) {
-  const inbox = useInbox();
   const [notificationTarget, setNotificationTarget] = useState<NotificationTarget | null>(null);
   const [active, setActive] = useState("Overview");
+  const inbox = useInbox(active === "Notifications", Boolean(notificationTarget));
   const [moduleVersions, setModuleVersions] = useState<Record<string, number>>({});
   const previousSections = useRef<string[]>([]);
   const [visited, setVisited] = useState<Set<string>>(() => new Set(["Overview"]));
   useEffect(() => {
     const saved = sessionStorage.getItem(`ryte-section:${accountName}`);
-    if (saved && (sections.some(section => section.label === saved) || saved === "My Profile" || saved === "Notifications")) { setVisited(current => new Set(current).add(saved)); setActive(saved); }
+    if (saved && (sections.some(section => section.label === saved) || saved === "My Profile" || saved === "Notifications" || saved === "Resolve attendance")) { setVisited(current => new Set(current).add(saved)); setActive(saved); }
   }, [accountName]);
   const [showAttendanceApprovals, setShowAttendanceApprovals] = useState(false);
   const [editingAttendanceApproval, setEditingAttendanceApproval] = useState(false);
@@ -141,6 +142,7 @@ export function AppShell({ role, accountName, designation = "Employee", accountU
   const refreshAttendanceRef = useRef(refreshAttendance);
   useEffect(() => { refreshAttendanceRef.current = refreshAttendance; });
   useEffect(() => {
+    if (notificationTarget || (active !== "Overview" && active !== "Attendance")) return;
     if (!attendanceRefreshedAt.current || Date.now() - attendanceRefreshedAt.current >= 30000) {
       refreshAttendanceRef.current().catch(handleAttendanceLoadError);
     }
@@ -159,13 +161,14 @@ export function AppShell({ role, accountName, designation = "Employee", accountU
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refreshVisibleAttendance);
     };
-  }, [accountName, role, active]);
+  }, [accountName, role, active, notificationTarget?.token]);
   useEffect(() => {
+    if (notificationTarget) return;
     const cutoff = attendanceToday?.record?.leave_checkout_at;
     if (!cutoff || attendanceToday?.record?.sessions.at(-1)?.check_out) return;
     const timer = window.setTimeout(() => { refreshAttendanceRef.current().catch(handleAttendanceLoadError); }, Math.max(0, Date.parse(cutoff) - Date.now() + 250));
     return () => window.clearTimeout(timer);
-  }, [attendanceToday?.record?.leave_checkout_at, attendanceToday?.record?.sessions.at(-1)?.check_out]);
+  }, [notificationTarget?.token, attendanceToday?.record?.leave_checkout_at, attendanceToday?.record?.sessions.at(-1)?.check_out]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -175,7 +178,12 @@ export function AppShell({ role, accountName, designation = "Employee", accountU
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  function navigate(label: string) {
+  function acknowledgeNotification() {
+    if (notificationTarget?.notification_id && !notificationTarget.notification_read) void inbox.read(notificationTarget.notification_id).catch(() => {});
+  }
+
+  function navigate(label: string, keepNotification = false) {
+    if (!keepNotification) setNotificationTarget(null);
     if (label !== active) previousSections.current.push(active);
     setVisited(current => new Set(current).add(label));
     setActive(label);
@@ -232,8 +240,8 @@ export function AppShell({ role, accountName, designation = "Employee", accountU
     }
   }
 
-  function resolvePriorDay(kind: "leave" | "correction") {
-    const date = attendanceToday?.prior_exception?.work_date;
+  function resolvePriorDay(kind: "leave" | "correction", selectedDate?: string) {
+    const date = selectedDate ?? attendanceToday?.prior_exception?.work_date;
     if (!date) return;
     setResolutionIntent({ kind, date, token: Date.now() });
     navigate(kind === "leave" ? "Leave & holidays" : "Attendance");
@@ -290,16 +298,17 @@ export function AppShell({ role, accountName, designation = "Employee", accountU
         <div className="top-actions"><button className="icon-button notification-button" aria-label="View notifications" onClick={() => navigate("Notifications")}><Icon name="bell" />{inbox.page.unread_count > 0 && <span className="notifications-tab-count" aria-label={`${inbox.page.unread_count} unread notifications`}>{inbox.page.unread_count}</span>}</button><div className="top-divider" /><div className="account-wrap"><button className="account-button" aria-expanded={menu} aria-controls="account-menu" onClick={() => setMenu(!menu)}><ProfileAvatar className="avatar" userId={accountUserId} name={accountName} /><span className="account-copy"><strong>{accountName}</strong><small>{roleLabels[role]}</small></span><Icon name="down" /></button>{menu && <div id="account-menu" className="account-menu"><button onClick={() => { setMenu(false); navigate("My Profile"); }}>My profile</button><button type="button" onClick={async () => { try { await signOut(); clearUserApiCache(); window.location.assign(`${process.env.NEXT_PUBLIC_GITHUB_PAGES === "true" ? "/ryte-people-fe" : ""}/login/`); } catch { window.alert("Unable to sign out. Please try again."); } }}>Sign out</button></div>}</div></div>
       </header>
       <main id="main-content" className="page-content" tabIndex={-1}>
-        <div hidden={active !== "Overview"}><Dashboard key={moduleVersions["Overview"] ?? 0} active={active === "Overview"} attendanceToday={attendanceToday} onAttendanceHistory={() => { setHistoryIntent(value => value + 1); navigate("Attendance"); }} onHolidays={() => { setHolidaysIntent(value => value + 1); navigate("Leave & holidays"); }} role={role} onNavigate={navigate} attendanceSession={attendanceSessionForUi} schedule={alexSchedule} onToggleAttendance={toggleAttendance} onResolvePriorDay={resolvePriorDay} /></div>
+        <div hidden={active !== "Overview"}><Dashboard key={moduleVersions["Overview"] ?? 0} active={active === "Overview"} attendanceToday={attendanceToday} onAttendanceHistory={() => { setHistoryIntent(value => value + 1); navigate("Attendance"); }} onHolidays={() => { setHolidaysIntent(value => value + 1); navigate("Leave & holidays"); }} role={role} onNavigate={navigate} attendanceSession={attendanceSessionForUi} schedule={alexSchedule} onToggleAttendance={toggleAttendance} onOpenAttendanceResolution={() => navigate("Resolve attendance")} /></div>
         <div hidden={active !== "My Profile"}>{visited.has("My Profile") && <MyProfile details={profileDetailsByName["Current user"] ?? initialProfileDetails} onDetailsChange={details => setProfileDetailsByName(current => ({ ...current, "Current user": details }))} onNotifyHr={notice => setProfileUpdateNotices(current => [notice, ...current])} rightToWorkEligible={eligibleRightToWork.includes("Current user")} />}</div>
+        {active === "Resolve attendance" && <MissedAttendancePage records={attendanceToday?.prior_exceptions ?? (attendanceToday?.prior_exception ? [attendanceToday.prior_exception] : [])} onResolve={resolvePriorDay} />}
         <div hidden={active !== "People"}>{visited.has("People") && <PeopleDirectory key={moduleVersions["People"] ?? 0} active={active === "People"} accountName={accountName} role={role} eligibleRightToWork={eligibleRightToWork} rightToWorkReminderDays={rightToWorkReminderDays} legalEntities={legalEntities} policies={employmentPolicies} profilePermissions={profilePermissions} employeeAccessByName={employeeAccessByName} employeeDocumentsByName={employeeDocumentsByName} profileDetailsByName={profileDetailsByName} profileChangeRequests={profileChangeRequests} profileUpdateNotices={profileUpdateNotices} onAcknowledgeProfileUpdate={id => setProfileUpdateNotices(current => current.map(notice => notice.id === id ? { ...notice, acknowledged: true } : notice))} onReviewProfileChangeRequest={reviewProfileChangeRequest} onProfilePermissionsChange={(name, fields) => setProfilePermissions(current => ({ ...current, [name]: fields }))} onEmployeeAccessChange={(name, access) => setEmployeeAccessByName(current => ({ ...current, [name]: access }))} onProfileDetailsChange={(name, details) => setProfileDetailsByName(current => ({ ...current, [name]: details }))} onEmployeeCountryChange={updateEmployeeCountry} onEmployeeDocumentsByNameChange={(name, documents) => setEmployeeDocumentsByName(current => ({ ...current, [name]: documents }))} />}</div>
-        <div hidden={active !== "Attendance"}>{attendanceError && <p className="form-error" role="alert">{attendanceError} <button onClick={() => void refreshAttendance().catch(handleAttendanceLoadError)}>Retry</button></p>}{visited.has("Attendance") && <AttendanceConnected notificationTarget={notificationTarget?.request_type === "attendance" ? notificationTarget : null} onNotificationHandled={() => setNotificationTarget(null)} key={moduleVersions["Attendance"] ?? 0} role={attendanceRole} today={attendanceToday} refresh={refreshAttendance} toggle={() => void toggleAttendance()} approvalOnly={false} historyIntent={historyIntent} correctionIntent={attendanceCorrectionIntent} onCorrectionIntentHandled={() => setAttendanceCorrectionIntent(null)} active={active === "Attendance"} resolutionToken={resolutionIntent?.kind === "correction" ? resolutionIntent.token : undefined} onPendingCountChange={setAttendancePendingCount} onBack={() => setShowAttendanceApprovals(false)} />}</div>
-        <div hidden={active !== "Leave & holidays" && (active !== "Approvals" || !canReviewApprovals)}>{(visited.has("Leave & holidays") || (visited.has("Approvals") && canReviewApprovals)) && <LeavePage notificationTarget={notificationTarget} onNotificationHandled={() => setNotificationTarget(null)} key={(moduleVersions["Leave & holidays"] ?? 0) + (moduleVersions["Approvals"] ?? 0)} holidaysIntent={holidaysIntent} attendanceReviewing={editingAttendanceApproval} canReviewApprovals={canReviewApprovals} pageActive={active === "Leave & holidays" || (active === "Approvals" && canReviewApprovals)} view={active === "Approvals" ? "approvals" : "leave"} resolutionIntent={resolutionIntent?.kind === "leave" ? resolutionIntent : undefined} onLeaveSubmitted={() => void refreshAttendance().catch(handleAttendanceLoadError)} onResolutionHandled={() => setResolutionIntent(null)} role={attendanceRole} approvalRule={approvalRule} leaveRequests={leaveRequests} setLeaveRequests={setLeaveRequests} ledger={leaveLedger} setLedger={setLeaveLedger} festiveLeaveCounts={festiveLeaveCounts} leavePolicies={leavePolicies} attendancePendingCount={attendancePendingCount} attendanceContent={showAttendanceApprovals && active === "Approvals" ? <AttendanceConnected notificationTarget={notificationTarget?.request_type === "attendance" ? notificationTarget : null} onNotificationHandled={() => setNotificationTarget(null)} role={attendanceRole} today={attendanceToday} refresh={refreshAttendance} toggle={() => void toggleAttendance()} approvalOnly approvalReviewer={canReviewApprovals} onReviewChange={setEditingAttendanceApproval} onOpenCorrectionInHistory={correction => { setAttendanceCorrectionIntent({ correction, token: Date.now() }); navigate("Attendance"); }} onPendingCountChange={setAttendancePendingCount} onBack={() => setShowAttendanceApprovals(false)} /> : null} attendanceApprovalsOpen={showAttendanceApprovals} onAttendanceApprovalsChange={open => { setShowAttendanceApprovals(open); if (!open) setEditingAttendanceApproval(false); }} />}</div>
+        <div hidden={active !== "Attendance"}>{attendanceError && <p className="form-error" role="alert">{attendanceError} <button onClick={() => void refreshAttendance().catch(handleAttendanceLoadError)}>Retry</button></p>}{visited.has("Attendance") && <AttendanceConnected notificationTarget={notificationTarget?.request_type === "attendance" ? notificationTarget : null} onNotificationViewed={acknowledgeNotification} onNotificationHandled={() => setNotificationTarget(null)} key={moduleVersions["Attendance"] ?? 0} role={attendanceRole} today={attendanceToday} refresh={refreshAttendance} toggle={() => void toggleAttendance()} approvalOnly={false} historyIntent={historyIntent} correctionIntent={attendanceCorrectionIntent} onCorrectionIntentHandled={() => setAttendanceCorrectionIntent(null)} active={active === "Attendance"} resolutionToken={resolutionIntent?.kind === "correction" ? resolutionIntent.token : undefined} resolutionDate={resolutionIntent?.kind === "correction" ? resolutionIntent.date : undefined} onPendingCountChange={setAttendancePendingCount} onBack={() => setShowAttendanceApprovals(false)} />}</div>
+        <div hidden={active !== "Leave & holidays" && (active !== "Approvals" || !canReviewApprovals)}>{(visited.has("Leave & holidays") || (visited.has("Approvals") && canReviewApprovals)) && <LeavePage currentUserId={accountUserId} notificationTarget={notificationTarget} onNotificationViewed={acknowledgeNotification} onNotificationHandled={() => setNotificationTarget(null)} key={(moduleVersions["Leave & holidays"] ?? 0) + (moduleVersions["Approvals"] ?? 0)} holidaysIntent={holidaysIntent} attendanceReviewing={editingAttendanceApproval} canReviewApprovals={canReviewApprovals} pageActive={active === "Leave & holidays" || (active === "Approvals" && canReviewApprovals)} view={active === "Approvals" ? "approvals" : "leave"} resolutionIntent={resolutionIntent?.kind === "leave" ? resolutionIntent : undefined} onLeaveSubmitted={() => void refreshAttendance().catch(handleAttendanceLoadError)} onResolutionHandled={() => setResolutionIntent(null)} role={attendanceRole} approvalRule={approvalRule} leaveRequests={leaveRequests} setLeaveRequests={setLeaveRequests} ledger={leaveLedger} setLedger={setLeaveLedger} festiveLeaveCounts={festiveLeaveCounts} leavePolicies={leavePolicies} attendancePendingCount={attendancePendingCount} attendanceContent={showAttendanceApprovals && active === "Approvals" ? <AttendanceConnected notificationTarget={notificationTarget?.request_type === "attendance" ? notificationTarget : null} onNotificationViewed={acknowledgeNotification} onNotificationHandled={() => setNotificationTarget(null)} role={attendanceRole} today={attendanceToday} refresh={refreshAttendance} toggle={() => void toggleAttendance()} approvalOnly approvalReviewer={canReviewApprovals} onReviewChange={setEditingAttendanceApproval} onOpenCorrectionInHistory={correction => { setAttendanceCorrectionIntent({ correction, token: Date.now() }); navigate("Attendance"); }} onPendingCountChange={setAttendancePendingCount} onBack={() => setShowAttendanceApprovals(false)} /> : null} attendanceApprovalsOpen={showAttendanceApprovals} onAttendanceApprovalsChange={open => { setShowAttendanceApprovals(open); if (!open) setEditingAttendanceApproval(false); }} />}</div>
         {active === "Approvals" && !canReviewApprovals && <section className="placeholder-page"><p role="status">{approvalAccessLoading ? "Checking approval access…" : approvalAccessError ? "Unable to check approval access. Retry from the sidebar." : "You are not currently assigned as an approver."}</p></section>}
-        <div hidden={active !== "Notifications"}>{visited.has("Notifications") && <LiveInbox inbox={inbox} onOpenRequest={target => { setNotificationTarget(target); const destination = notificationDestination(target.request_type, target.needs_action, canReviewApprovals, isAdmin); setShowAttendanceApprovals(target.request_type === "attendance" && destination === "Approvals"); navigate(destination); }} />}</div>
+        <div hidden={active !== "Notifications"}>{visited.has("Notifications") && <LiveInbox inbox={inbox} onOpenRequest={target => { setNotificationTarget(target); const destination = notificationDestination(target.request_type, target.needs_action, canReviewApprovals, isAdmin); setShowAttendanceApprovals(target.request_type === "attendance" && destination === "Approvals"); navigate(destination, true); }} />}</div>
         <div hidden={active !== "Reports"}>{visited.has("Reports") && <ReportsPage key={moduleVersions["Reports"] ?? 0} role={role} onNavigate={navigate} />}</div>
         <div hidden={active !== "Settings"}>{visited.has("Settings") && <SettingsPage key={moduleVersions["Settings"] ?? 0} role={role} personalOnly={!isAdmin} approvalRule={approvalRule} onApprovalRuleChange={setApprovalRule} rightToWorkReminderDays={rightToWorkReminderDays} onRightToWorkReminderDaysChange={setRightToWorkReminderDays} announcementPublishing={announcementPublishing} onAnnouncementPublishingChange={setAnnouncementPublishing} workSchedules={workSchedules} onWorkSchedulesChange={setWorkSchedules} festiveLeaveCounts={festiveLeaveCounts} onFestiveLeaveCountsChange={setFestiveLeaveCounts} onLeavePoliciesChange={setLeavePolicies} />}</div>
-        {active !== "Overview" && active !== "My Profile" && active !== "People" && active !== "Attendance" && active !== "Approvals" && active !== "Leave & holidays" && active !== "Notifications" && active !== "Reports" && active !== "Settings" && <section className="placeholder-page"><div className="page-heading"><div><h1>{active}</h1></div></div><div className="empty-panel"><span className="empty-icon"><Icon name={sections.find((item) => item.label === active)?.icon || "home"} /></span><h2>Nothing to display</h2><button className="button button-secondary" onClick={() => navigate("Overview")}>Back to overview</button></div></section>}
+        {active !== "Overview" && active !== "Resolve attendance" && active !== "My Profile" && active !== "People" && active !== "Attendance" && active !== "Approvals" && active !== "Leave & holidays" && active !== "Notifications" && active !== "Reports" && active !== "Settings" && <section className="placeholder-page"><div className="page-heading"><div><h1>{active}</h1></div></div><div className="empty-panel"><span className="empty-icon"><Icon name={sections.find((item) => item.label === active)?.icon || "home"} /></span><h2>Nothing to display</h2><button className="button button-secondary" onClick={() => navigate("Overview")}>Back to overview</button></div></section>}
       </main>
     </div>
   </div>;

@@ -1,6 +1,6 @@
 
 import { Icon } from "@/components/icon";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { AttendanceSession } from "@/features/attendance/attendance-types";
 import type { EmployeeWorkSchedule } from "@/features/people/employment-config";
 import { formatTime12 } from "@/lib/time-format";
@@ -21,9 +21,9 @@ export const roleLabels: Record<PreviewRole, string> = {
   leadership: "Leadership role",
 };
 
-type Props = { active: boolean; attendanceToday: AttendanceToday | null; onAttendanceHistory: () => void; onHolidays: () => void; role: PreviewRole; onNavigate: (page: string) => void; attendanceSession: AttendanceSession; schedule: EmployeeWorkSchedule; onToggleAttendance: () => void; onResolvePriorDay: (choice: "leave" | "correction") => void };
+type Props = { active: boolean; attendanceToday: AttendanceToday | null; onAttendanceHistory: () => void; onHolidays: () => void; role: PreviewRole; onNavigate: (page: string) => void; attendanceSession: AttendanceSession; schedule: EmployeeWorkSchedule; onToggleAttendance: () => void; onOpenAttendanceResolution: () => void };
 
-export function Dashboard({ active, attendanceToday, onAttendanceHistory, onHolidays, role, onNavigate, attendanceSession, schedule, onToggleAttendance, onResolvePriorDay }: Props) {
+export function Dashboard({ active, attendanceToday, onAttendanceHistory, onHolidays, role, onNavigate, attendanceSession, schedule, onToggleAttendance, onOpenAttendanceResolution }: Props) {
   const refreshRevision = useVisibleRefresh(active, "/attendance,/leave,/approvals,/settings");
   const isAdmin = role === "admin" || role === "super-admin";
   const isDesignated = role === "manager" || role === "leadership";
@@ -74,7 +74,7 @@ export function Dashboard({ active, attendanceToday, onAttendanceHistory, onHoli
   return <div className="dashboard">
     <div className="dashboard-heading"><div><h1>Welcome back<span className="title-period">.</span></h1></div></div>
     <div className="dashboard-grid"><div className="dashboard-primary">
-      <section className="day-panel" aria-labelledby="day-heading"><div className="day-copy"><p className="day-date">{todayLabel || "Today"}</p><h2 id="day-heading">Your day, at a glance.</h2><button className="button button-light" onClick={() => onNavigate("Attendance")}>View my attendance <Icon name="arrow" /></button></div><CheckIn ready={attendanceToday !== null} priorException={Boolean(attendanceToday?.prior_exception)} record={attendanceToday?.record} session={attendanceSession} schedule={schedule} onToggle={onToggleAttendance} onResolve={onResolvePriorDay} /></section>
+      <section className="day-panel" aria-labelledby="day-heading"><div className="day-copy"><p className="day-date">{todayLabel || "Today"}</p><h2 id="day-heading">Your day, at a glance.</h2><button className="button button-light" onClick={() => onNavigate("Attendance")}>View my attendance <Icon name="arrow" /></button></div><CheckIn ready={attendanceToday !== null} priorException={Boolean(attendanceToday?.prior_exception)} record={attendanceToday?.record} session={attendanceSession} schedule={schedule} onToggle={onToggleAttendance} onShowResolution={onOpenAttendanceResolution} /></section>
       <section className="dashboard-section"><div className="dashboard-section-head"><div><h2>Your essentials</h2></div></div><div className="essentials-grid">
         <article className="dashboard-card"><span className="dashboard-card-icon lavender"><Icon name="calendar" /></span><p className="card-label">{leaveCard.label}</p><div className="card-value">{leaveCard.value} <span>days available</span></div><p className="card-detail">{leaveCard.detail}</p><button className="dashboard-link" onClick={() => onNavigate("Leave & holidays")}>View leave <Icon name="arrow" /></button></article>
         <article className="dashboard-card"><span className="dashboard-card-icon peach"><Icon name="clock" /></span><p className="card-label">My attendance</p><div className="card-value">{attendanceCard.value} <span>days this week</span></div><p className="card-detail">{attendanceCard.detail}</p><button className="dashboard-link" onClick={onAttendanceHistory}>View history <Icon name="arrow" /></button></article>
@@ -87,16 +87,8 @@ export function Dashboard({ active, attendanceToday, onAttendanceHistory, onHoli
   </div>;
 }
 
-function CheckIn({ ready, priorException, record, session, schedule, onToggle, onResolve }: { ready: boolean; priorException: boolean; record?: AttendanceRecord | null; session: AttendanceSession; schedule: EmployeeWorkSchedule; onToggle: () => void; onResolve: (choice: "leave" | "correction") => void }) {
+function CheckIn({ ready, priorException, record, session, schedule, onToggle, onShowResolution }: { ready: boolean; priorException: boolean; record?: AttendanceRecord | null; session: AttendanceSession; schedule: EmployeeWorkSchedule; onToggle: () => void; onShowResolution: () => void }) {
   const [now, setNow] = useState(0);
-  const [showResolutionOptions, setShowResolutionOptions] = useState(false);
-  const resolutionDialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = resolutionDialog.current;
-    if (!dialog) return;
-    if (showResolutionOptions && !dialog.open) dialog.showModal();
-    if (!showResolutionOptions && dialog.open) dialog.close();
-  }, [showResolutionOptions]);
   useEffect(() => {
     setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -118,10 +110,10 @@ function CheckIn({ ready, priorException, record, session, schedule, onToggle, o
   const seconds = Math.floor(elapsedMs / 1000);
   const time = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(value => String(value).padStart(2, "0")).join(":");
   const status = leaveLabel && record ? halfDayAttendanceStatus(record, now) : session.startedAt !== null ? "Present" : session.checkedOut ? statusForWorkedTime(elapsedMs) : blocked ? "Action required" : !hasWorkSchedule ? "Schedule required" : !isScheduledToday ? "Not scheduled today" : "Absent";
-  const title = session.startedAt !== null ? "You’re on the clock" : blocked ? "Resolve yesterday first" : !hasWorkSchedule ? "Work schedule required" : !isScheduledToday ? "Not scheduled today" : outsideSchedule ? "Outside working hours" : session.checkedOut ? "Ready to check in again?" : "Ready to work?";
-  const detail = blocked ? "Apply leave or request a correction for the missed day before checking in." : !hasWorkSchedule ? "Ask HR to assign your schedule before checking in." : !isScheduledToday ? "Your assigned schedule does not include today." : outsideSchedule && session.startedAt === null ? "Check-in is available only during your scheduled working hours." : "Your work timer";
+  const title = session.startedAt !== null ? "You’re on the clock" : blocked ? "Resolve missed days first" : !hasWorkSchedule ? "Work schedule required" : !isScheduledToday ? "Not scheduled today" : outsideSchedule ? "Outside working hours" : session.checkedOut ? "Ready to check in again?" : "Ready to work?";
+  const detail = blocked ? "Apply leave or request a correction for missed working days before checking in." : !hasWorkSchedule ? "Ask HR to assign your schedule before checking in." : !isScheduledToday ? "Your assigned schedule does not include today." : outsideSchedule && session.startedAt === null ? "Check-in is available only during your scheduled working hours." : "Your work timer";
   const scheduleLabel = hasWorkSchedule ? `${schedule.workingDays.map(day => day.slice(0, 3)).join(" · ")} · ${formatTime12(schedule.startTime)}–${formatTime12(schedule.endTime)}` : "No working schedule assigned";
-  return <div className="checkin-card"><div className="checkin-header"><span className="checkin-icon"><Icon name="clock" /></span><span className="checkin-status" role="status">{status}</span></div>{!duringLeave && <h3>{title}</h3>}<div className="checkin-time" aria-label={`Work timer: ${Math.floor(seconds / 3600)} hours, ${Math.floor(seconds / 60) % 60} minutes, ${seconds % 60} seconds`}>{time}</div><p>{duringLeave ? "Time worked" : detail}</p>{!duringLeave && <button className="button checkin-button" disabled={blocked || scheduleBlocked} onClick={onToggle}>{session.startedAt !== null ? "Check out" : session.checkedOut ? "Check in again" : "Check in"}</button>}<small>{scheduleLabel} · {timeZone}</small>{blocked && !duringLeave && <><button type="button" className="checkin-resolve" aria-haspopup="dialog" onClick={() => setShowResolutionOptions(true)}>Resolve prior day</button><dialog ref={resolutionDialog} className="checkin-resolution-dialog" aria-labelledby="resolve-prior-title" onCancel={event => { event.preventDefault(); setShowResolutionOptions(false); }} onClose={() => setShowResolutionOptions(false)}><h2 id="resolve-prior-title">Resolve prior day</h2><p>Choose how to resolve the missed day before checking in.</p><div className="checkin-resolutions"><button type="button" className="button button-secondary" onClick={() => { setShowResolutionOptions(false); onResolve("leave"); }}>Apply leave</button><button type="button" className="button button-secondary" onClick={() => { setShowResolutionOptions(false); onResolve("correction"); }}>Request correction</button><button type="button" className="button button-secondary" onClick={() => setShowResolutionOptions(false)}>Cancel</button></div></dialog></>}</div>;
+  return <div className="checkin-card"><div className="checkin-header"><span className="checkin-icon"><Icon name="clock" /></span><span className="checkin-status" role="status">{status}</span></div>{!duringLeave && <h3>{title}</h3>}<div className="checkin-time" aria-label={`Work timer: ${Math.floor(seconds / 3600)} hours, ${Math.floor(seconds / 60) % 60} minutes, ${seconds % 60} seconds`}>{time}</div><p>{duringLeave ? "Time worked" : detail}</p>{!duringLeave && <button className="button checkin-button" disabled={blocked || scheduleBlocked} onClick={onToggle}>{session.startedAt !== null ? "Check out" : session.checkedOut ? "Check in again" : "Check in"}</button>}<small>{scheduleLabel} · {timeZone}</small>{blocked && <button type="button" className="checkin-resolve" onClick={onShowResolution}>Resolve prior day</button>}</div>;
 }
 
 function AccessPanel({ role, onNavigate }: { role: PreviewRole; onNavigate: (page: string) => void }) {

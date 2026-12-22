@@ -19,3 +19,5 @@ npm run dev
 ```
 
 Run `npm run typecheck` and `npm run build` to validate. Use `npm start` to serve the production build locally.
+
+Azure `dev` to Amplify deployment: [setup and deployment flow](docs/amplify-azure-dev.md).

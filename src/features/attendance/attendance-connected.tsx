@@ -1,3 +1,4 @@
+import { notificationRequestPath } from "@/features/notifications/notification-request";
 import type { NotificationTarget } from "@/features/notifications/live-inbox";
 import { ScreenshotPreviews } from "@/components/screenshot-previews";
 import { showToast } from "@/components/toast";
@@ -118,7 +119,7 @@ function Timeline({ record, schedule, date, today, now }: { record?: AttendanceR
       <div><span className={styles.weekday}>{shortDate(date, true)}</span><strong className={styles.dayDate}>{shortDate(date)}</strong></div>
       <span className={`${styles.status} ${statusModifier}`}>{status}</span>
     </header>
-    {record?.half_day_leave && <div className={styles.periods}>{halfDayAttendanceStatus(record, now)}</div>}
+    {record?.half_day_leave && <div className={styles.periods}>{halfDayLeaveLabel(record)}</div>}
     {status === "On leave" && <div className={styles.periods}><span>Leave</span></div>}
     {status !== "On leave" && <><div className={`${styles.periods} ${((weekend && !record && !planned) || status === "Absent") ? styles.highlightPeriod : ""}`}>
       {weekend && !record && !planned ? <span className={styles.weekendTag}>Weekend</span> : firstCheckIn ? <span>{localTime(firstCheckIn, zone)} – {isWorking ? "Working" : lastCheckOut ? localTime(lastCheckOut, zone) : "No check-out"}</span> : status === "Absent" ? <span className={styles.absentTag}>Absent</span>
@@ -173,7 +174,9 @@ function TeamAttendanceTable({ records, corrections, canEdit, now, onEdit }: { n
   })}</tbody></table></div>;
 }
 
-export function AttendanceConnected({ notificationTarget, onNotificationHandled, role, today, refresh, toggle, approvalOnly, approvalReviewer = false, active = true, historyIntent = 0, correctionIntent, onCorrectionIntentHandled, onOpenCorrectionInHistory, resolutionToken, onPendingCountChange, onBack, onReviewChange }: { notificationTarget?: NotificationTarget | null; onNotificationHandled?: () => void; role: PreviewRole; today: AttendanceToday | null; refresh: () => Promise<AttendanceToday>; toggle: () => void; approvalOnly: boolean; approvalReviewer?: boolean; active?: boolean; historyIntent?: number; correctionIntent?: { correction: Correction; token: number } | null; onCorrectionIntentHandled?: () => void; onOpenCorrectionInHistory?: (correction: Correction) => void; resolutionToken?: number; onPendingCountChange: (count: number) => void; onBack: () => void; onReviewChange?: (reviewing: boolean) => void }) {
+export function AttendanceConnected({ notificationTarget, onNotificationHandled, onNotificationViewed, role, today, refresh, toggle, approvalOnly, approvalReviewer = false, active = true, historyIntent = 0, correctionIntent, onCorrectionIntentHandled, onOpenCorrectionInHistory, resolutionToken, resolutionDate, onPendingCountChange, onBack, onReviewChange }: { notificationTarget?: NotificationTarget | null; onNotificationHandled?: () => void; onNotificationViewed?: () => void; role: PreviewRole; today: AttendanceToday | null; refresh: () => Promise<AttendanceToday>; toggle: () => void; approvalOnly: boolean; approvalReviewer?: boolean; active?: boolean; historyIntent?: number; correctionIntent?: { correction: Correction; token: number } | null; onCorrectionIntentHandled?: () => void; onOpenCorrectionInHistory?: (correction: Correction) => void; resolutionToken?: number; resolutionDate?: string; onPendingCountChange: (count: number) => void; onBack: () => void; onReviewChange?: (reviewing: boolean) => void }) {
+  const [notificationLoaded, setNotificationLoaded] = useState<number | null>(null);
+  const [notificationAttempt, setNotificationAttempt] = useState(0);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [clockNow, setClockNow] = useState(() => Date.now());
   useEffect(() => { const timer = window.setInterval(() => setClockNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
@@ -205,7 +208,7 @@ export function AttendanceConnected({ notificationTarget, onNotificationHandled,
   const [editingRecord, setEditingRecord] = useState<AttendanceRecord | null>(null);
   const [adminEditIn, setAdminEditIn] = useState("");
   const [adminEditOut, setAdminEditOut] = useState("");
-  useWorkspaceBack(() => { if (busy) return; if (reviewing) { setReviewing(null); onReviewChange?.(false); setError(""); } else if (editingRecord) { setEditingRecord(null); setError(""); } else if (selected) { setSelected(null); setError(""); } else setHistoryOpen(false); }, active && Boolean(reviewing || editingRecord || selected || historyOpen), approvalOnly ? "Approvals" : "Attendance", 30);
+  useWorkspaceBack(() => { if (busy) return; if (reviewing) { setReviewing(null); onReviewChange?.(false); setError(""); if (notificationTarget) onNotificationHandled?.(); } else if (editingRecord) { setEditingRecord(null); setError(""); } else if (selected) { setSelected(null); setError(""); } else setHistoryOpen(false); }, active && Boolean(reviewing || editingRecord || selected || historyOpen), approvalOnly ? "Approvals" : "Attendance", 30);
   const [reviewIn, setReviewIn] = useState("");
   const [reviewOut, setReviewOut] = useState("");
   const admin = role === "admin" || role === "super-admin";
@@ -221,7 +224,7 @@ export function AttendanceConnected({ notificationTarget, onNotificationHandled,
     setStatusFilter("All statuses");
     setHistoryOpen(true);
     onCorrectionIntentHandled?.();
-  }, [active, approvalOnly, organization, correctionIntent?.token]);
+  }, [notificationTarget?.token, active, approvalOnly, organization, correctionIntent?.token]);
   const todayRecord = personalToday?.record;
   const onLeave = todayRecord?.status === "On leave";
   const duringHalfDayLeave = isDuringHalfDayLeave(todayRecord, clockNow);
@@ -267,7 +270,7 @@ export function AttendanceConnected({ notificationTarget, onNotificationHandled,
   }
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || notificationTarget) return;
     let current = true;
     if (approvalOnly && (admin || approvalReviewer)) {
       allPages<Correction>("/attendance/corrections", "corrections").then(value => { if (current) { setCorrections(value); onPendingCountChange(value.length); } }).catch(e => { if (current) setError(e.message); });
@@ -277,10 +280,10 @@ export function AttendanceConnected({ notificationTarget, onNotificationHandled,
       load(() => current).catch(e => { if (current) setError(e instanceof Error ? e.message : "Unable to load attendance."); }).finally(() => { if (current) setWeekLoading(false); });
     }
     return () => { current = false; };
-  }, [active, personalToday?.user_id, personalToday?.work_date, date, role, approvalOnly, approvalReviewer, weekOffset]);
+  }, [notificationTarget?.token, active, personalToday?.user_id, personalToday?.work_date, date, role, approvalOnly, approvalReviewer, weekOffset]);
 
   useEffect(() => {
-    if (!active || approvalOnly || !organization || !historyOpen) return;
+    if (!active || notificationTarget || approvalOnly || !organization || !historyOpen) return;
     let current = true;
     const historyKey = `${reportDate}:${role}`;
     const alreadyLoaded = loadedHistory.current === historyKey;
@@ -292,10 +295,10 @@ export function AttendanceConnected({ notificationTarget, onNotificationHandled,
       .catch(error => { if (current) setHistoryError(error instanceof Error ? error.message : "Unable to load attendance history."); })
       .finally(() => { if (current) setHistoryLoading(false); });
     return () => { current = false; };
-  }, [active, approvalOnly, organization, historyOpen, reportDate]);
+  }, [notificationTarget?.token, active, approvalOnly, organization, historyOpen, reportDate]);
 
   useEffect(() => {
-    if (!active || approvalOnly || !organization || !historyOpen) return;
+    if (!active || notificationTarget || approvalOnly || !organization || !historyOpen) return;
     let current = true;
     let loading = false;
     const timer = window.setInterval(async () => {
@@ -309,13 +312,17 @@ export function AttendanceConnected({ notificationTarget, onNotificationHandled,
       } finally { loading = false; }
     }, 30000);
     return () => { current = false; window.clearInterval(timer); };
-  }, [active, approvalOnly, organization, historyOpen, reportDate]);
+  }, [notificationTarget?.token, active, approvalOnly, organization, historyOpen, reportDate]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!selected) return;
     setError("");
     if (checkOut <= checkIn) { setError("Check-out must be later than check-in on the same day."); return; }
+    const period = selected.half_day_leave;
+    if (period && Date.parse(toUtc(selected.work_date, checkIn, selected.schedule.timeZone)) < Date.parse(period.end) && Date.parse(toUtc(selected.work_date, checkOut, selected.schedule.timeZone)) > Date.parse(period.start)) {
+      setError(`These times overlap approved leave. Enter attendance only for the ${period.part === "first" ? "second" : "first"} half.`); return;
+    }
     if (!comments.trim()) { setError("Describe the work you completed."); return; }
     setBusy(true);
     try {
@@ -344,6 +351,7 @@ export function AttendanceConnected({ notificationTarget, onNotificationHandled,
         body: JSON.stringify({ decision, reason, ...(decision === "approve" ? { check_in: toUtc(correction.work_date, reviewIn, correction.time_zone), check_out: toUtc(correction.work_date, reviewOut, correction.time_zone) } : {}) }),
       });
       setReviewing(null);
+      if (notificationTarget) onNotificationHandled?.();
       onReviewChange?.(false);
       setNotice(result.message);
       try {
@@ -434,21 +442,27 @@ export function AttendanceConnected({ notificationTarget, onNotificationHandled,
   };
   useEffect(() => {
     if (!approvalOnly && resolutionToken && resolutionToken !== handledResolution.current && personalToday?.prior_exception) {
+      const target = (personalToday.prior_exceptions ?? [personalToday.prior_exception]).find(record => record.work_date === (resolutionDate ?? personalToday.prior_exception!.work_date));
+      if (!target) return;
       handledResolution.current = resolutionToken;
-      requestCorrection(personalToday.prior_exception);
+      requestCorrection(target);
     }
-  }, [approvalOnly, resolutionToken, personalToday?.prior_exception]);
+  }, [approvalOnly, resolutionToken, resolutionDate, personalToday?.prior_exception, personalToday?.prior_exceptions]);
   useEffect(() => {
     if (!active || !notificationTarget || (approvalOnly ? !notificationTarget.needs_action : notificationTarget.needs_action && admin)) return;
     let current = true;
-    void allPages<Correction>(approvalOnly ? "/attendance/corrections" : "/attendance/corrections?scope=me", "corrections").then(rows => {
+    setError(""); setReviewing(null);
+    const load = async () => {
+      const result = await userApi<{ correction: Correction }>(notificationRequestPath(notificationTarget), { cache: "no-store" });
       if (!current) return;
-      const correction = rows.find(row => row.user_id === notificationTarget.request_user_id && row.correction_id === notificationTarget.request_id);
-      if (!correction) throw new Error("This correction is no longer available in your module view.");
-      openCorrectionReview(correction); onNotificationHandled?.();
-    }).catch(error => { if (current) { setError(error.message); onNotificationHandled?.(); } });
+      openCorrectionReview(result.correction);
+      setNotificationLoaded(notificationTarget.token); onNotificationViewed?.();
+    };
+    void load().catch(error => { if (current) setError(error instanceof Error ? error.message : "Unable to open request."); });
     return () => { current = false; };
-  }, [notificationTarget?.token, active, approvalOnly]);
+  }, [notificationTarget?.token, active, approvalOnly, notificationAttempt]);
+  useWorkspaceBack(() => onNotificationHandled?.(), active && Boolean(notificationTarget), approvalOnly ? "Approvals" : "Attendance", 25);
+  if (active && notificationTarget && notificationLoaded !== notificationTarget.token) return <section className="attendance-page"><h1>Request details</h1>{error ? <p role="alert">{error} <button type="button" onClick={() => setNotificationAttempt(value => value + 1)}>Retry</button></p> : <p role="status">Loading request…</p>}</section>;
   const canReviewSelected = admin && reviewing?.status === "Pending" && reviewing.can_decide === true;
   if (reviewing) return <section className="attendance-page" aria-labelledby="review-title">
     <header className="attendance-heading"><div><h1 id="review-title">Edit employee attendance<span className="title-period">.</span></h1><p>{reviewing.employee_name} · {reviewing.work_date} · {reviewing.time_zone}</p></div></header>

@@ -85,7 +85,7 @@ export function ReportsPage({ role }: { role: PreviewRole; onNavigate: (page: st
     const request = ++generation.current;
     setBusyReports(current => ({ ...current, [reportKey]: "export" })); setError("");
     try {
-      const [result] = await Promise.all([getReport(type, filters), downloadReport(type, filters, exportFormat)]);
+      const result = await downloadReport(type, filters, exportFormat, () => request === generation.current);
       if (request === generation.current) { setData(result); setOffset(0); }
       if (request === generation.current) setNotice("Your report has been generated and downloaded.");
     }

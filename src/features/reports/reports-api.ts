@@ -1,4 +1,3 @@
-import { fetchAuthSession } from "aws-amplify/auth";
 import { userApi } from "@/lib/user-api";
 
 export type ReportType = "attendance" | "employment" | "leave" | "approvals";
@@ -11,17 +10,18 @@ const query = (filters: ReportFilters) => {
 };
 
 export function getReport(type: ReportType, filters: ReportFilters, offset = 0) {
-  return userApi<ReportData>(`/reports/${type}?${query(filters)}&offset=${offset}`);
+  return userApi<ReportData>(`/reports/${type}?${query(filters)}&offset=${offset}`, { cache: "no-store" });
 }
 
-export async function downloadReport(type: ReportType, filters: ReportFilters, format: "pdf" | "xlsx") {
-  const token = (await fetchAuthSession()).tokens?.idToken?.toString();
-  if (!token) throw new Error("Your session has expired. Please sign in again.");
-  const base = (process.env.NEXT_PUBLIC_API_URL || "https://v1hm5wpr64.execute-api.ap-south-1.amazonaws.com/dev").replace(/\/$/, "");
-  const accept = format === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-  const response = await fetch(`${base}/reports/${type}/export?${query(filters)}&format=${format}`, { headers: { Authorization: `Bearer ${token}`, Accept: accept }, signal: AbortSignal.timeout(45000) });
-  if (!response.ok) { const data = await response.json().catch(() => null); throw new Error(typeof data?.detail === "string" ? data.detail : `Download failed (${response.status}).`); }
-  const url = URL.createObjectURL(await response.blob());
-  const link = document.createElement("a"); link.href = url; link.download = `ryte-${type}-${filters.start_date}-${filters.end_date}.${format}`;
-  document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+export async function downloadReport(type: ReportType, filters: ReportFilters, format: "pdf" | "xlsx", shouldDownload: () => boolean = () => true): Promise<ReportData> {
+  const result = await userApi<{ report: ReportData; file_base64: string; content_type: string }>(`/reports/${type}/export?${query(filters)}&format=${format}&include_preview=true`, { cache: "no-store" });
+  if (!result.report || typeof result.file_base64 !== "string") throw new Error("The reports service needs to be updated. Deploy the latest backend before using this frontend.");
+  if (shouldDownload()) {
+    const content = Uint8Array.from(atob(result.file_base64), character => character.charCodeAt(0));
+    const blob = new Blob([content], { type: result.content_type });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a"); link.href = url; link.download = `ryte-${type}-${filters.start_date}-${filters.end_date}.${format}`;
+    document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return result.report;
 }

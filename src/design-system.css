@@ -822,3 +822,11 @@ button, input, select, textarea { font-family: inherit; }
 .comp-off-details dt { color:#62626b; }
 .comp-off-details dd { margin:0; overflow-wrap:anywhere; }
 @media(max-width:700px) { .comp-off-banner { flex-wrap:wrap; gap:20px; padding:22px; } .comp-off-banner-balance { padding-left:20px; } .comp-off-banner .button { width:100%; margin:0; } .comp-off-requests { padding:18px; } }
+
+
+.missed-attendance-list { list-style: none; margin: 0; padding: 0; background: white; border: 1px solid var(--border); border-radius: 12px; }
+.missed-attendance-list > li { padding: 16px 20px; }
+.missed-attendance-list > li + li { border-top: 1px solid var(--border); }
+.missed-attendance-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.missed-attendance-row p { margin: 6px 0 0; color: var(--muted); }
+.missed-attendance-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }

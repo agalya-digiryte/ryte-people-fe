@@ -1,0 +1,72 @@
+# Azure Repos dev -> build static frontend -> AWS Amplify dev.
+trigger:
+  batch: true
+  branches:
+    include: [dev]
+pr: none
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  AWS_REGION: ap-south-1
+  AWS_ACCOUNT_ID: '315208930291'
+  NEXT_PUBLIC_API_URL: https://v1hm5wpr64.execute-api.ap-south-1.amazonaws.com/dev
+  NEXT_PUBLIC_COGNITO_USER_POOL_ID: ap-south-1_DkeGEKMS7
+  NEXT_PUBLIC_COGNITO_CLIENT_ID: 7nk2rga5r4n56tvpp225gotc7a
+  NEXT_PUBLIC_COGNITO_DOMAIN: ap-south-1dkegekms7.auth.ap-south-1.amazoncognito.com
+
+stages:
+  - stage: Build
+    jobs:
+      - job: ValidateAndBuild
+        steps:
+          - checkout: self
+            clean: true
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '22.x'
+            displayName: Use Node.js 22
+          - script: npm ci
+            displayName: Install locked dependencies
+          - script: npm run typecheck
+            displayName: Check TypeScript
+          - script: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+            displayName: Test deployment handling
+          - script: npm run build
+            displayName: Build Amplify static website
+            env:
+              AMPLIFY_STATIC_EXPORT: 'true'
+              NEXT_PUBLIC_GITHUB_PAGES: 'false'
+              NEXT_PUBLIC_API_URL: $(NEXT_PUBLIC_API_URL)
+              NEXT_PUBLIC_COGNITO_USER_POOL_ID: $(NEXT_PUBLIC_COGNITO_USER_POOL_ID)
+              NEXT_PUBLIC_COGNITO_CLIENT_ID: $(NEXT_PUBLIC_COGNITO_CLIENT_ID)
+              NEXT_PUBLIC_COGNITO_DOMAIN: $(NEXT_PUBLIC_COGNITO_DOMAIN)
+          - publish: out
+            artifact: amplify-site
+            displayName: Save validated website
+
+  - stage: DeployDev
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/dev'), ne(variables['Build.Reason'], 'PullRequest'))
+    jobs:
+      - job: DeployFrontend
+        timeoutInMinutes: 20
+        steps:
+          - checkout: self
+            clean: true
+          - download: current
+            artifact: amplify-site
+          - task: AWSShellScript@1
+            displayName: Deploy website to Amplify and wait for completion
+            inputs:
+              awsCredentials: Ryte-People
+              regionName: $(AWS_REGION)
+              scriptType: inline
+              inlineScript: python3 scripts/deploy-amplify.py
+            env:
+              EXPECTED_AWS_ACCOUNT_ID: $(AWS_ACCOUNT_ID)
+              AMPLIFY_BRANCH: dev
+              AMPLIFY_ARTIFACT_DIR: $(Pipeline.Workspace)/amplify-site
+              NEXT_PUBLIC_COGNITO_USER_POOL_ID: $(NEXT_PUBLIC_COGNITO_USER_POOL_ID)
+              NEXT_PUBLIC_COGNITO_CLIENT_ID: $(NEXT_PUBLIC_COGNITO_CLIENT_ID)
